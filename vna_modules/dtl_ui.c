@@ -52,7 +52,7 @@ enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL
 // the stock menu that changes it is gone (issue #20), so the menu lists it.
 #ifdef DT_LITE_SMITH   // experimental: a Smith chart, in the flash freed by leaving SD card support out
 #define LM_SMITH_E LM_SMITH,
-#define LM_SMITH_S "Smith Chart",
+#define LM_SMITH_S "Smith Grafiği",
 #else
 #define LM_SMITH (-1)
 #define LM_SMITH_E
@@ -64,7 +64,7 @@ enum { LM_CHECK, LM_TUNE, LM_CHART, LM_SMITH_E LM_HF, LM_CABLE, LM_COAX, LM_CAL,
 #define LM_MAIN_N  LM_GEN                  // entries on the main menu
 #define LM_SET_N   (LM_COUNT - LM_GEN)     // entries under Settings
 static const char *const l_menu[LM_COUNT] = {
-  "Antenna Check", "Tune Mode", "SWR Chart", LM_SMITH_S "HF Overview", "Cable Check", "Coax Test", "Calibrate", "Settings", "Generator", "Screen", "Jog", "Power on", "ITU region", "PC link", "Touch cal", "Firmware", "About"
+  "Anten Kontrolü", "Akort Modu", "SWR Grafiği", LM_SMITH_S "HF Genel Bakış", "Kablo Kontrolü", "Koaks Testi", "Kalibrasyon", "Ayarlar", "Jeneratör", "Ekran", "Kadran yönü", "Açılış", "ITU bölgesi", "PC bağlantısı", "Dokunmatik ayar", "Yazılım güncelle", "Hakkında"
 };
 
 // ITU region, coded as on the H4: 0 or 1 = Region 2, 2 = Region 1, 3 = Region 3
@@ -81,7 +81,7 @@ static void l_itu_store(int r) {
 
 typedef struct { const char *name; freq_t lo, hi; uint8_t slot; } l_calrange_t;
 static const l_calrange_t l_cal_ranges[] = {
-  {"HF ALL",       1500000,   31000000, 0},
+  {"HF TÜMÜ",       1500000,   31000000, 0},
   {"VHF/UHF",     45000000,  475000000, 1},
   {"LoRa/33cm",  800000000, 1000000000, 2},
   {"ADS-B",      940000000, 1120000000, 3},   // 978 and 1090 (chevybowtie, pull request #104)
@@ -146,9 +146,56 @@ static void l_rotate(void) { lcd_set_rotation((L_CFG_FLAGS & L_FLAG_ROT_ALT) ? L
 //------------------------------------------------------------------------------
 static void l_fill(int x, int y, int w, int h, pixel_t c) { background_color = c; lcd_fill(x, y, w, h); }
 
+// Turkish glyphs: ASCII base plus a small combining mark (0x85..0x88), or 0x89 for dotless i.
+// Same encoding as the H4 renderer (dt_gfx.c); the big font reuses its last five glyph slots.
+enum { L_TR_DIA = 0x85, L_TR_CED, L_TR_BREVE, L_TR_DOT, L_TR_DOTLESS };
+static uint8_t l_tr_code(const dt_font_t *f, uint8_t ch) {
+  if (ch < L_TR_DIA) return ch;
+  if (f == &dt_font_big && ch <= L_TR_DOTLESS) return (uint8_t)(0x84 + ch - L_TR_DIA);
+  return ch;
+}
 static const dt_glyph_t *l_glyph(const dt_font_t *f, uint8_t ch) {
+  ch = l_tr_code(f, ch);
   if (ch < f->first || ch > f->last) return NULL;
   return &f->g[ch - f->first];
+}
+typedef struct { uint8_t code, mark; } l_char_t;
+static l_char_t l_next_char(const char **ps) {
+  const char *s = *ps;
+  uint8_t c = (uint8_t)*s;
+  if (c < L_TR_DIA) { *ps = s + 1; return (l_char_t){c, 0}; }
+  if (c >= 0xC0) {
+    int n = (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : 0;
+    if (n) {
+      uint16_t cp = c & (n == 1 ? 0x1F : 0x0F);
+      int ok = 1;
+      for (int i = 1; i <= n; i++) {
+        uint8_t d = (uint8_t)s[i];
+        if ((d & 0xC0) != 0x80) { ok = 0; break; }
+        cp = (uint16_t)((cp << 6) | (d & 0x3F));
+      }
+      if (ok) {
+        *ps = s + 1 + n;
+        switch (cp) {
+          case 0x00E7: return (l_char_t){'c', L_TR_CED};
+          case 0x00C7: return (l_char_t){'C', L_TR_CED};
+          case 0x011F: return (l_char_t){'g', L_TR_BREVE};
+          case 0x011E: return (l_char_t){'G', L_TR_BREVE};
+          case 0x0131: return (l_char_t){L_TR_DOTLESS, 0};
+          case 0x00F6: return (l_char_t){'o', L_TR_DIA};
+          case 0x00D6: return (l_char_t){'O', L_TR_DIA};
+          case 0x015F: return (l_char_t){'s', L_TR_CED};
+          case 0x015E: return (l_char_t){'S', L_TR_CED};
+          case 0x00FC: return (l_char_t){'u', L_TR_DIA};
+          case 0x00DC: return (l_char_t){'U', L_TR_DIA};
+          case 0x0130: return (l_char_t){'I', L_TR_DOT};
+          default: return (l_char_t){'?', 0};
+        }
+      }
+    }
+  }
+  *ps = s + 1;
+  return (l_char_t){'?', 0};
 }
 // The rows a font's printable characters use: y in l_text is the top of these,
 // so a size keeps about the height the stock font had (12, 20, 50 px)
@@ -187,7 +234,7 @@ static int l_font_h(int size) {
 }
 static int l_width_f(const dt_font_t *f, const char *s) {
   int w = 0;
-  for (; !L_END(*s); s++) { const dt_glyph_t *g = l_glyph(f, (uint8_t)*s); if (g) w += g->adv; }
+  while (!L_END(*s)) { l_char_t u = l_next_char(&s); const dt_glyph_t *g = l_glyph(f, u.code); if (g) w += g->adv; }
   return w;
 }
 #ifndef L_COUNT
@@ -195,6 +242,55 @@ static int l_width_f(const dt_font_t *f, const char *s) {
 #endif
 #define L_SWAP(v) ((uint16_t)(((v) >> 8) | ((v) << 8)))
 #define L_RLE_KEEP 16                         // run-length decoders kept between strips
+typedef struct {
+  const dt_font_t *f;
+  pixel_t *buf;
+  int w, rh, bx_top, r0;
+  const pixel_t *ramp;
+  uint16_t *rle_i, *rle_pos;
+} l_paint_t;
+DT_HOT static void l_paint_glyph(l_paint_t *c, const dt_glyph_t *g, int xg, int yg, int k) {
+  // glyph rows that fall in this strip: strip row r is glyph row (bx.top + r0 + r - yg)
+  int gr0 = c->bx_top + c->r0 - yg, gr1 = gr0 + c->rh;
+  if (gr0 < 0) gr0 = 0;
+  if (gr1 > g->h) gr1 = g->h;
+  if (!g->w || gr0 >= gr1) return;
+  const uint8_t *d = c->f->bits + g->off;
+  int ox = xg, oy = yg - c->bx_top - c->r0, gw = g->w;
+  if (!c->f->rle) {
+    // 2 pixels a byte: start straight at the first row in the strip
+    for (int row = gr0; row < gr1; row++) {
+      if ((unsigned)(oy + row) >= (unsigned)c->rh) continue;
+      pixel_t *line = c->buf + (oy + row) * c->w + ox;
+      int pos = row * gw;
+      L_COUNT(gw);
+      for (int col = 0; col < gw; col++, pos++) {
+        int a = (pos & 1) ? (d[pos >> 1] & 15) : (d[pos >> 1] >> 4);
+        if (a && (unsigned)(ox + col) < (unsigned)c->w) line[col] = c->ramp[a];
+      }
+    }
+  } else {
+    // Runs: byte = shade << 4 | (length - 1). Walk them in order, keeping
+    // row and column as we go (the H's chip has no divide instruction)
+    bool keep = k < L_RLE_KEEP;
+    int i = keep ? c->rle_i[k] : 0, pos = keep ? c->rle_pos[k] : 0, end = gr1 * gw;
+    int row = pos / gw, col = pos - row * gw, si = -1, sp = 0;
+    pixel_t *line = c->buf + (oy + row) * c->w + ox;
+    while (pos < end) {
+      uint8_t v = d[i];
+      int a = v >> 4, n = (v & 15) + 1;
+      if (pos + n > end) { si = i; sp = pos; }   // runs on into the next strip: start there again
+      i++; pos += n;
+      L_COUNT(n);
+      while (n--) {
+        if (a && row >= gr0 && (unsigned)(ox + col) < (unsigned)c->w && (unsigned)(oy + row) < (unsigned)c->rh)
+          line[col] = c->ramp[a];
+        if (++col == gw) { col = 0; row++; line += c->w; }
+      }
+    }
+    if (keep) { c->rle_i[k] = si >= 0 ? si : i; c->rle_pos[k] = si >= 0 ? sp : pos; }
+  }
+}
 // Text at x (align: 0 left, 1 centre, 2 right), y = top of the letters
 DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t bg, const char *s) {
   const dt_font_t *f = l_font(size, s);
@@ -228,49 +324,20 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
     int rh = bx.h - r0 < rows ? bx.h - r0 : rows;
     pixel_t *buf = spi_buffer;
     for (int i = 0; i < w * rh; i++) buf[i] = bg;
+    l_paint_t pc = {f, buf, w, rh, bx.top, r0, ramp, rle_i, rle_pos};
     int gx = 0, k = 0;
-    for (const char *p = s; !L_END(*p); p++, k++) {
-      const dt_glyph_t *g = l_glyph(f, (uint8_t)*p);
+    const char *p = s;
+    while (!L_END(*p)) {
+      l_char_t u = l_next_char(&p);
+      const dt_glyph_t *g = l_glyph(f, u.code);
       if (!g) continue;
-      // glyph rows that fall in this strip: strip row r is glyph row (bx.top + r0 + r - yo)
-      int gr0 = bx.top + r0 - g->yo, gr1 = gr0 + rh;
-      if (gr0 < 0) gr0 = 0;
-      if (gr1 > g->h) gr1 = g->h;
-      if (g->w && gr0 < gr1) {
-        const uint8_t *d = f->bits + g->off;
-        int ox = gx + g->xo, oy = g->yo - bx.top - r0, gw = g->w;
-        if (!f->rle) {
-          // 2 pixels a byte: start straight at the first row in the strip
-          for (int row = gr0; row < gr1; row++) {
-            if ((unsigned)(oy + row) >= (unsigned)rh) continue;
-            pixel_t *line = buf + (oy + row) * w + ox;
-            int pos = row * gw;
-            L_COUNT(gw);
-            for (int col = 0; col < gw; col++, pos++) {
-              int a = (pos & 1) ? (d[pos >> 1] & 15) : (d[pos >> 1] >> 4);
-              if (a && (unsigned)(ox + col) < (unsigned)w) line[col] = ramp[a];
-            }
-          }
-        } else {
-          // Runs: byte = shade << 4 | (length - 1). Walk them in order, keeping
-          // row and column as we go (the H's chip has no divide instruction)
-          bool keep = k < L_RLE_KEEP;
-          int i = keep ? rle_i[k] : 0, pos = keep ? rle_pos[k] : 0, end = gr1 * gw;
-          int row = pos / gw, col = pos - row * gw, si = -1, sp = 0;
-          pixel_t *line = buf + (oy + row) * w + ox;
-          while (pos < end) {
-            uint8_t v = d[i];
-            int a = v >> 4, n = (v & 15) + 1;
-            if (pos + n > end) { si = i; sp = pos; }   // runs on into the next strip: start there again
-            i++; pos += n;
-            L_COUNT(n);
-            while (n--) {
-              if (a && row >= gr0 && (unsigned)(ox + col) < (unsigned)w && (unsigned)(oy + row) < (unsigned)rh)
-                line[col] = ramp[a];
-              if (++col == gw) { col = 0; row++; line += w; }
-            }
-          }
-          if (keep) { rle_i[k] = si >= 0 ? si : i; rle_pos[k] = si >= 0 ? sp : pos; }
+      l_paint_glyph(&pc, g, gx + g->xo, g->yo, k++);
+      if (u.mark) {
+        const dt_glyph_t *mg = l_glyph(f, u.mark);
+        if (mg && mg->w) {
+          int mx = gx + g->xo + (g->w - mg->w) / 2 + mg->xo;
+          int my = u.mark == L_TR_CED ? g->yo + g->h + mg->yo : g->yo - mg->h - mg->yo;
+          l_paint_glyph(&pc, mg, mx, my, k++);
         }
       }
       gx += g->adv;
@@ -361,10 +428,10 @@ static void l_keys5(const char *a, const char *b, const char *c, const char *d, 
 #define l_keys(a, b, c, d)       l_keys5(a, b, c, d, true)
 #define l_keys_plain(a, b, c, d) l_keys5(a, b, c, d, false)
 
-// "Measuring..." where the soft keys are, while a blocking sweep runs
+// "Ölçülüyor..." where the soft keys are, while a blocking sweep runs
 static void l_busy(void) {
   l_fill(0, L_KEYS_Y, L_W, L_KEYS_H, C_BG);
-  l_text(L_W / 2, L_KEYS_Y + 12, 1, 1, C_ACCENT, C_BG, "Measuring...");
+  l_text(L_W / 2, L_KEYS_Y + 12, 1, 1, C_ACCENT, C_BG, "Ölçülüyor...");
 }
 
 static bool l_cal_ok(void) { return (cal_status & CALSTAT_APPLY) != 0; }
@@ -462,12 +529,12 @@ static void l_kp_enter(uint32_t unit) {
   if (!L.kp[0]) { l_go(back, 0); return; }       // nothing typed: back unchanged
   freq_t f = l_kp_value(unit);
   if (L.kp_target) {                             // the TARGET: anywhere in the sweep on screen
-    if (f < frequency0 || f > frequency1) { L.kp_err = "Outside this band's sweep"; L.live = true; return; }
+    if (f < frequency0 || f > frequency1) { L.kp_err = "Bu bandın taraması dışında"; L.live = true; return; }
     dt_target_freq = f;
     l_go(back, 0);
     return;
   }
-  if (f < 10000 || f > FREQUENCY_MAX) { L.kp_err = f < 10000 ? "Too low: 10 kHz or more" : "Too high for this unit"; L.live = true; return; }
+  if (f < 10000 || f > FREQUENCY_MAX) { L.kp_err = f < 10000 ? "Çok düşük: en az 10 kHz" : "Bu cihaz için çok yüksek"; L.live = true; return; }
   L.tune_f = f;
   while (L.tune_step > 0 && l_tune_steps[L.tune_step] > f / 10) L.tune_step--;   // a step that fits
   l_go(back, 0);
@@ -719,8 +786,8 @@ static void l_list(const char *title, int n, const char *(*label)(int), const ch
   l_fill(0, sy, L_W, L_KEYS_Y - sy, C_BG);
   // ...and say so when the list goes on past the screen (issue #118: on the Smith build
   // Settings is the ninth row, and nothing showed there was one)
-  if (L.top > 0)          l_text(12, sy + 6, 0, 1, C_MUTED, C_BG, "MORE ABOVE");
-  if (L.top + L_ROWS < n) l_text(L_W - 8, sy + 6, 2, 1, C_ACCENT, C_BG, "MORE BELOW");
+  if (L.top > 0)          l_text(12, sy + 6, 0, 1, C_MUTED, C_BG, "YUKARIDA");
+  if (L.top + L_ROWS < n) l_text(L_W - 8, sy + 6, 2, 1, C_ACCENT, C_BG, "AŞAĞIDA");
 }
 
 static const char *l_menu_label(int i) { return l_menu[i]; }
@@ -729,12 +796,12 @@ static const char *l_menu_value(int i) {
   if (i == LM_CHECK && dt_band >= 0) return dt_bands[dt_band].name;
   if (i == LM_CABLE) return l_coax[L_CFG_COAX % L_COAX_COUNT].name;
   if (i == LM_GEN) return gen[config._band_mode % 3];
-  if (i == LM_ROT) return (L_CFG_FLAGS & L_FLAG_ROT_ALT) ? "turned" : "ports up";
-  if (i == LM_JOG) return (L_CFG_FLAGS & L_FLAG_JOG_REV) ? "reversed" : "normal";
-  if (i == LM_PWR) return (L_CFG_BAND & L_BAND_PWR_MENU) ? "menu" : "last band";
+  if (i == LM_ROT) return (L_CFG_FLAGS & L_FLAG_ROT_ALT) ? "Ters" : "Portlar üstte";
+  if (i == LM_JOG) return (L_CFG_FLAGS & L_FLAG_JOG_REV) ? "Ters" : "Normal";
+  if (i == LM_PWR) return (L_CFG_BAND & L_BAND_PWR_MENU) ? "menü" : "son bant";
   if (i == LM_ITU) return dt_itu_name(dt_itu);
-  if (i == LM_LINK) return VNA_MODE(VNA_MODE_CONNECTION) ? "serial port" : "USB";
-  if (i == LM_DFU) return L.dfu_armed ? "press again" : "DFU mode";
+  if (i == LM_LINK) return VNA_MODE(VNA_MODE_CONNECTION) ? "seri port" : "USB";
+  if (i == LM_DFU) return L.dfu_armed ? "tekrar bas" : "DFU modu";
   return NULL;
 }
 static const char *l_set_label(int i) { return l_menu[LM_GEN + i]; }
@@ -744,7 +811,7 @@ static const char *l_cal_value(int i) {
   return span[i];
 }
 static const char *l_band_label(int i) { return dt_bands[i].name; }
-static const char *l_band_value(int i) { return dt_band_cal_slot(i) >= 0 ? NULL : "NO CAL"; }
+static const char *l_band_value(int i) { return dt_band_cal_slot(i) >= 0 ? NULL : "KAL YOK"; }
 static const char *l_cal_label(int i) { return l_cal_ranges[i].name; }
 
 // SWR value colour: green to 1.5, yellow to 2, red above
@@ -788,20 +855,20 @@ static void l_check_screen(void) {
   uint8_t mode = !L.have ? 0 : !ok ? 1 : 2;          // the layout changes with these: draw it all
   if (mode != L.mode) l_live = false;
   L.mode = mode;
-  l_title("ANTENNA CHECK", dt_band >= 0 ? dt_bands[dt_band].name : NULL);
+  l_title("ANTEN KONTROLÜ", dt_band >= 0 ? dt_bands[dt_band].name : NULL);
   if (!l_live) l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
   float t_swr = 99, t_r = 0, t_x = 0;
   if (ok) dt_at_freq(target, &t_swr, &t_r, &t_x);
   // Big SWR at the target, verdict and stars beside it
-  if (mode == 0) l_text(8, 34, 0, 2, C_MUTED, C_BG, "Measuring...");
+  if (mode == 0) l_text(8, 34, 0, 2, C_MUTED, C_BG, "Ölçülüyor...");
   else if (mode == 1) {
-    l_text(8, 26, 0, 4, C_BAD, C_BG, "No load");
-    l_text(8, 70, 0, 1, C_MUTED, C_BG, "Check the coax and connector.");
+    l_text(8, 26, 0, 4, C_BAD, C_BG, "Yük yok");
+    l_text(8, 70, 0, 1, C_MUTED, C_BG, "Koaks ve konnektörü kontrol edin.");
   } else {
-    if (t_swr < 10.0f) plot_printf(b, sizeof b, "%.2f", ARG_F(t_swr)); else strcpy(b, "HIGH");
+    if (t_swr < 10.0f) plot_printf(b, sizeof b, "%.2f", ARG_F(t_swr)); else strcpy(b, "YÜKSEK");
     pixel_t c = l_swr_color(t_swr);
     l_textf(8, 26, 0, 5, c, C_BG, 166, b);
-    l_textf(L_W - 8, 28, 2, 2, c, C_BG, 64, t_swr <= 1.5f ? "GOOD" : t_swr <= 2.0f ? "OK" : "HIGH");
+    l_textf(L_W - 8, 28, 2, 2, c, C_BG, 64, t_swr <= 1.5f ? "İYİ" : t_swr <= 2.0f ? "UYGUN" : "YÜKSEK");
     if (l_cal_ok() && !(L.res.flags & 0x20)) l_draw_stars(L_W - 74, 58, l_stars(t_swr));
     else l_fill(L_W - 74, 58, 70, 10, C_BG);
   }
@@ -809,31 +876,31 @@ static void l_check_screen(void) {
   if (!l_live) l_hline(y - 4, C_LINE);
   if (ok) {
     plot_printf(b, sizeof b, "%.2f at %.3f", ARG_F(L.res.swr), ARG_F((float)L.res.f_dip / 1e6f));
-    l_row(y, "BEST SWR", b, C_TEXT); y += 14;
+    l_row(y, "EN İYİ SWR", b, C_TEXT); y += 14;
     plot_printf(b, sizeof b, "%.1f %c j%.1f", ARG_F(t_r), t_x < 0 ? '-' : '+', ARG_F(t_x < 0 ? -t_x : t_x));
-    l_row(y, "Z AT TARGET", b, C_TEXT); y += 14;
+    l_row(y, "HEDEFTEKİ Z", b, C_TEXT); y += 14;
   } else y += 28;
   l_fmt_mhz(b, sizeof b, target);
-  l_row(y, "TARGET (TAP TO TYPE)", b, C_ACCENT); y += 14;
+  l_row(y, "HEDEF (DOKUN)", b, C_ACCENT); y += 14;
   // MODE sits under TARGET; tap it or push the jog to step the band-plan segment
-  { int lw = l_text(16, y, 0, 1, C_MUTED, C_BG, "MODE (TAP OR PUSH)");
+  { int lw = l_text(16, y, 0, 1, C_MUTED, C_BG, "MOD (DOKUN VEYA BAS)");
     l_textf(L_W - 8, y, 2, 1, C_ACCENT, C_BG, L_W - 32 - lw, dt_band >= 0 ? dt_mode_name(dt_mode) : "-"); }
   y += 16;
   // Trim advice
   const char *sub = "";
   pixel_t ac = C_MUTED;
   b[0] = 0;
-  if (!l_cal_ok()) { strcpy(b, "NOT CALIBRATED"); ac = C_WARN; }
+  if (!l_cal_ok()) { strcpy(b, "KALİBRE DEĞİL"); ac = C_WARN; }
   else if (ok && !(L.res.flags & 0x20)) {
     float ratio = (float)L.res.f_dip / (float)target;
     float pct = (ratio < 1.0f ? 1.0f - ratio : ratio - 1.0f) * 100.0f;
-    if (L.res.flags & 0x01)      strcpy(b, "SHORTEN");
-    else if (L.res.flags & 0x02) strcpy(b, "LENGTHEN");
-    else if (pct < 0.3f)         strcpy(b, "ON TARGET");
-    else plot_printf(b, sizeof b, "%s %.1f%%", ratio < 1.0f ? "SHORTEN" : "LENGTHEN", ARG_F(pct));
+    if (L.res.flags & 0x01)      strcpy(b, "KISALT");
+    else if (L.res.flags & 0x02) strcpy(b, "UZAT");
+    else if (pct < 0.3f)         strcpy(b, "HEDEFTE");
+    else plot_printf(b, sizeof b, "%s %.1f%%", ratio < 1.0f ? "KISALT" : "UZAT", ARG_F(pct));
     ac = pct < 0.3f && !(L.res.flags & 0x03) ? C_GOOD : C_ACCENT;
-    if (L.res.flags & 0x03) sub = "The dip is outside the sweep.";
-  } else if (ok) { strcpy(b, "NO DIP"); sub = "Dummy load, lossy coax or broadband."; }
+    if (L.res.flags & 0x03) sub = "Dip taramanın dışında.";
+  } else if (ok) { strcpy(b, "DİP YOK"); sub = "Dummy yük veya kayıplı koaks."; }
   l_textf(8, y, 0, 2, ac, C_BG, L_W - 16, b);
   l_textf(8, y + 24, 0, 1, C_MUTED, C_BG, L_W - 16, sub);
   // SWR across the band, 1:1 to 3:1, with the target marked
@@ -850,29 +917,29 @@ static void l_check_screen(void) {
       mark = gx + (int)((float)(target - frequency0) / (float)(frequency1 - frequency0) * (gw - 2));
     l_curve(gx, gy, gw, gh, 3.0f, grid, gcol, 2, mark);
   } else for (int k = 0; k < 2; k++) l_fill(gx, grid[k], gw, 1, gcol[k]);
-  l_keys("MENU", "BAND-", "BAND+", l_cal_ok() ? "BANDS" : "CAL");
+  l_keys("MENÜ", "BANT-", "BANT+", l_cal_ok() ? "BANTLAR" : "KAL");
 }
 
 static void l_tune_screen(void) {
   char b[32];
-  l_title("TUNE MODE", NULL);
+  l_title("AKORT MODU", NULL);
   if (!l_live) l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
   if (L.tune_swr > 0 && L.tune_swr < 10.0f) {
     plot_printf(b, sizeof b, "%.2f", ARG_F(L.tune_swr));
     l_textf(8, 26, 0, 5, l_swr_color(L.tune_swr), C_BG, 166, b);
-  } else l_textf(8, 26, 0, 5, C_BAD, C_BG, 166, "HIGH");
+  } else l_textf(8, 26, 0, 5, C_BAD, C_BG, 166, "YÜKSEK");
   b[0] = 0;
-  if (L.tune_best > 0) plot_printf(b, sizeof b, "best %.2f", ARG_F(L.tune_best));
+  if (L.tune_best > 0) plot_printf(b, sizeof b, "en iyi %.2f", ARG_F(L.tune_best));
   l_textf(L_W - 8, 32, 2, 1, C_MUTED, C_BG, 70, b);
   int y = 88;
   if (!l_live) l_hline(y - 4, C_LINE);
-  l_text(8, y, 0, 1, C_MUTED, C_BG, "FREQUENCY (TAP TO TYPE)");
+  l_text(8, y, 0, 1, C_MUTED, C_BG, "FREKANS (DOKUN)");
   l_fmt_mhz(b, sizeof b, L.tune_f);
   l_textf(8, y + 14, 0, 2, C_ACCENT, C_BG, L_W - 16, b); y += 44;
   plot_printf(b, sizeof b, "%u kHz", (unsigned)(l_tune_steps[L.tune_step] / 1000));
-  l_row(y, "STEP", b, C_TEXT); y += 14;
+  l_row(y, "ADIM", b, C_TEXT); y += 14;
   plot_printf(b, sizeof b, "%.1f %c j%.1f", ARG_F(L.tune_r), L.tune_x < 0 ? '-' : '+', ARG_F(L.tune_x < 0 ? -L.tune_x : L.tune_x));
-  l_row(y, "IMPEDANCE", b, C_TEXT);
+  l_row(y, "EMPEDANS", b, C_TEXT);
   // Meter: 1 to 3, green to 1.5, yellow to 2
   int mx = 8, my = 200, mw = L_W - 16, mh = 24;
   float v = L.tune_swr > 0 ? L.tune_swr : 3.0f;
@@ -886,14 +953,14 @@ static void l_tune_screen(void) {
   if (L.tune_best > 0 && L.tune_best < 3.0f) l_fill(mx + (int)((L.tune_best - 1.0f) / 2.0f * mw), my - 3, 2, mh + 6, C_TEXT);
   l_text(mx, my + mh + 4, 0, 1, C_MUTED, C_BG, "1"); l_text(mx + mw / 4, my + mh + 4, 1, 1, C_MUTED, C_BG, "1.5");
   l_text(mx + mw / 2, my + mh + 4, 1, 1, C_MUTED, C_BG, "2"); l_text(mx + mw, my + mh + 4, 2, 1, C_MUTED, C_BG, "3+");
-  l_keys_plain("MENU", "STEP", "-", "+");
+  l_keys_plain("MENÜ", "ADIM", "-", "+");
 }
 
 #define L_CHART_X 22
 #define L_CHART_W (L_W - L_CHART_X - 8)
 static void l_chart_screen(void) {
   char b[40];
-  l_title("SWR CHART", dt_band >= 0 ? dt_bands[dt_band].name : NULL);
+  l_title("SWR GRAFİĞİ", dt_band >= 0 ? dt_bands[dt_band].name : NULL);
   int gx = L_CHART_X, gy = 50, gw = L_CHART_W, gh = 220, n = sweep_points;
   int16_t grid[4]; pixel_t gcol[4];
   for (int k = 1; k <= 4; k++) {                               // 1 to 4 : 1
@@ -914,10 +981,10 @@ static void l_chart_screen(void) {
     float v = dt_swr_point(L.marker);
     plot_printf(b, sizeof b, "%.3f MHz", ARG_F((float)getFrequency(L.marker) / 1e6f));
     l_textf(8, L_BAR_H + 6, 0, 1, C_TEXT, C_BG, 100, b);
-    if (v < 10.0f) plot_printf(b, sizeof b, "SWR %.2f", ARG_F(v)); else strcpy(b, "SWR HIGH");
+    if (v < 10.0f) plot_printf(b, sizeof b, "SWR %.2f", ARG_F(v)); else strcpy(b, "SWR YÜKSEK");
     l_textf(L_W - 8, L_BAR_H + 4, 2, 2, v < 10.0f ? l_swr_color(v) : C_BAD, C_BG, 120, b);
   } else for (int k = 0; k < 4; k++) l_fill(gx, grid[k], gw, 1, gcol[k]);
-  l_keys("MENU", "BAND-", "BAND+", "BANDS");
+  l_keys("MENÜ", "BANT-", "BANT+", "BANTLAR");
 }
 
 #ifdef DT_LITE_SMITH
@@ -968,7 +1035,7 @@ static void l_smith_screen(void) {
   char b[40];
   int n = sweep_points;
   bool redraw = !l_live;
-  l_title("SMITH CHART", dt_band >= 0 ? dt_bands[dt_band].name : NULL);
+  l_title("SMITH GRAFİĞİ", dt_band >= 0 ? dt_bands[dt_band].name : NULL);
   if (L.marker < 0) L.marker = 0;
   if (L.marker >= n) L.marker = n - 1;
   if (!L.have || n < 2) n = 0;
@@ -1031,30 +1098,30 @@ static void l_smith_screen(void) {
     float d = (1.0f - re) * (1.0f - re) + im * im, v = dt_swr_point(L.marker);
     plot_printf(b, sizeof b, "%.3f MHz", ARG_F((float)getFrequency(L.marker) / 1e6f));
     l_textf(8, L_BAR_H + 6, 0, 1, C_TEXT, C_BG, 100, b);
-    if (v < 10.0f) plot_printf(b, sizeof b, "SWR %.2f", ARG_F(v)); else strcpy(b, "SWR HIGH");
+    if (v < 10.0f) plot_printf(b, sizeof b, "SWR %.2f", ARG_F(v)); else strcpy(b, "SWR YÜKSEK");
     l_textf(L_W - 8, L_BAR_H + 4, 2, 2, v < 10.0f ? l_swr_color(v) : C_BAD, C_BG, 120, b);
     if (d > 1e-6f) {
       float r = 50.0f * (1.0f - re * re - im * im) / d, x = 100.0f * im / d;
       plot_printf(b, sizeof b, "%.1f %c j%.1f ohm", ARG_F(r), x < 0 ? '-' : '+', ARG_F(x < 0 ? -x : x));
       l_textf(8, L_BAR_H + 26, 0, 1, C_TEXT, C_BG, 140, b);
-      l_textf(L_W - 8, L_BAR_H + 26, 2, 1, C_MUTED, C_BG, 80, x < 0 ? "capacitive" : "inductive");
+      l_textf(L_W - 8, L_BAR_H + 26, 2, 1, C_MUTED, C_BG, 80, x < 0 ? "kapasitif" : "endüktif");
     } else {                                                                 // a perfect open: no impedance to show
       l_textf(8, L_BAR_H + 26, 0, 1, C_TEXT, C_BG, 140, "");
       l_textf(L_W - 8, L_BAR_H + 26, 2, 1, C_MUTED, C_BG, 80, "");
     }
   } else if (l_live) l_fill(0, L_BAR_H, L_W, 44, C_BG);
-  l_keys("MENU", "BAND-", "BAND+", "BANDS");
+  l_keys("MENÜ", "BANT-", "BANT+", "BANTLAR");
 }
 #endif
 
 static void l_hf_screen(void) {
   char b[24];
-  l_title("HF OVERVIEW", NULL);
+  l_title("HF GENEL BAKIŞ", NULL);
   if (!l_live) l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
   if (!L.hf_ok) {
-    l_text(8, 30, 0, 2, C_WARN, C_BG, "No HF calibration");
-    l_text(8, 58, 0, 1, C_MUTED, C_BG, "Calibrate HF ALL first.");
-    l_keys("MENU", NULL, NULL, "CAL");
+    l_text(8, 30, 0, 2, C_WARN, C_BG, "HF kalibrasyonu yok");
+    l_text(8, 58, 0, 1, C_MUTED, C_BG, "Önce HF TÜMÜ'nü kalibre edin.");
+    l_keys("MENÜ", NULL, NULL, "KAL");
     return;
   }
   // SWR 1 to 4 over 1.5-31 MHz, the same chart geometry as SWR Chart (taps too)
@@ -1080,106 +1147,106 @@ static void l_hf_screen(void) {
   }
   if (L.marker < 0) L.marker = 0;
   if (L.marker >= n) L.marker = n - 1;
-  if (!L.have || n < 2) { for (int k = 0; k < 4; k++) l_fill(gx, grid[k], gw, 1, gcol[k]); l_keys("MENU", NULL, NULL, "CHECK"); return; }
+  if (!L.have || n < 2) { for (int k = 0; k < 4; k++) l_fill(gx, grid[k], gw, 1, gcol[k]); l_keys("MENÜ", NULL, NULL, "KONTROL"); return; }
   l_curve(gx, gy, gw, gh, 4.0f, grid, gcol, 4, gx + L.marker * (gw - 2) / (n - 1));
   float v = dt_swr_point(L.marker);
   plot_printf(b, sizeof b, "%.3f MHz", ARG_F((float)getFrequency(L.marker) / 1e6f));
   l_textf(8, L_BAR_H + 6, 0, 1, C_TEXT, C_BG, 100, b);
-  if (v < 10.0f) plot_printf(b, sizeof b, "SWR %.2f", ARG_F(v)); else strcpy(b, "SWR HIGH");
+  if (v < 10.0f) plot_printf(b, sizeof b, "SWR %.2f", ARG_F(v)); else strcpy(b, "SWR YÜKSEK");
   l_textf(L_W - 8, L_BAR_H + 4, 2, 2, v < 10.0f ? l_swr_color(v) : C_BAD, C_BG, 120, b);
   // Best SWR in each band, two columns of five
   for (int k = 0; k < L_HF_BANDS; k++) {
     int x = k < 5 ? 8 : 124, y = 198 + (k % 5) * 16;
     float s = l_hf_best(k);
     l_text(x, y, 0, 1, C_MUTED, C_BG, dt_bands[k].name);   // every time: the first full redraw has no sweep yet
-    if (s < 10.0f) plot_printf(b, sizeof b, "%.1f", ARG_F(s)); else strcpy(b, "HIGH");
+    if (s < 10.0f) plot_printf(b, sizeof b, "%.1f", ARG_F(s)); else strcpy(b, "YÜKSEK");
     l_textf(x + 104, y, 2, 1, s < 10.0f ? l_swr_color(s) : C_BAD, C_BG, 50, b);
   }
-  l_keys("MENU", NULL, NULL, "CHECK");
+  l_keys("MENÜ", NULL, NULL, "KONTROL");
 }
 
 static void l_cable_screen(void) {
   char b[32];
-  l_title("CABLE CHECK", NULL);
+  l_title("KABLO KONTROLÜ", NULL);
   l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
   int ci = L_CFG_COAX % L_COAX_COUNT;
   bool feet = !(L_CFG_FLAGS & L_FLAG_METRES);
   if (!L.cab_done) {
-    l_lines(8, 30, 2, C_TEXT, 26, "Far end open,\nthen MEASURE");
+    l_lines(8, 30, 2, C_TEXT, 26, "Uzak uç açık,\nsonra ÖLÇ");
   } else if (!(L.cab.flags & DT_CABLE_VALID) || (L.cab.flags & DT_CABLE_ALIAS)) {
-    l_text(8, 30, 0, 2, C_WARN, C_BG, (L.cab.flags & DT_CABLE_ALIAS) ? "Too long" : "No reading");
-    l_text(8, 58, 0, 1, C_MUTED, C_BG, (L.cab.flags & DT_CABLE_ALIAS) ? "Too long to measure." : "Calibrate the HF range first.");
+    l_text(8, 30, 0, 2, C_WARN, C_BG, (L.cab.flags & DT_CABLE_ALIAS) ? "Çok uzun" : "Okuma yok");
+    l_text(8, 58, 0, 1, C_MUTED, C_BG, (L.cab.flags & DT_CABLE_ALIAS) ? "Ölçmek için çok uzun." : "Önce HF aralığını kalibre edin.");
   } else if (L.cab.flags & DT_CABLE_LOADED) {
-    l_text(8, 30, 0, 2, C_WARN, C_BG, "Far end loaded");
-    l_lines(8, 58, 1, C_MUTED, 12, "Take the antenna or load off.\nA very long or lossy cable\nreads this way too.");
+    l_text(8, 30, 0, 2, C_WARN, C_BG, "Uzak uç yüklü");
+    l_lines(8, 58, 1, C_MUTED, 12, "Anteni veya yükü çıkarın.\nÇok uzun ya da kayıplı kablo\nda böyle okunur.");
   } else {
     float len = 299792458.0f * l_coax[ci].vf * L.cab.delay / 2;
     plot_printf(b, sizeof b, feet ? "%.1f" : "%.2f", ARG_F(feet ? len * 3.28084f : len));
     int w = l_text(8, 26, 0, 5, C_TEXT, C_BG, b);
     l_text(14 + w, 56, 0, 2, C_TEXT, C_BG, feet ? "ft" : "m");
     bool sh = L.cab.flags & DT_CABLE_SHORT;
-    l_text(8, 86, 0, 2, sh ? C_WARN : C_GOOD, C_BG, sh ? "SHORT" : "OPEN END");
+    l_text(8, 86, 0, 2, sh ? C_WARN : C_GOOD, C_BG, sh ? "SHORT" : "AÇIK UÇ");
     if (sh) {
-      l_lines(8, 112, 1, C_MUTED, 12, "Should it be open? Then there's\na short at this distance.");
+      l_lines(8, 112, 1, C_MUTED, 12, "Açık olması mı gerekiyor?\nBu mesafede kısa devre var.");
     }
   }
   int y = 150;
   l_hline(y - 6, C_LINE);
   plot_printf(b, sizeof b, "%s  VF %.2f", l_coax[ci].name, ARG_F(l_coax[ci].vf));
-  l_row(y, "COAX (jog)", b, C_ACCENT);
-  l_text(8, y + 18, 0, 1, C_MUTED, C_BG, "Length uses the coax's VF.");
-  l_keys("MENU", "COAX", feet ? "M" : "FT", "MEASURE");
+  l_row(y, "KOAKS (kadran)", b, C_ACCENT);
+  l_text(8, y + 18, 0, 1, C_MUTED, C_BG, "Uzunluk koaksın VF'sini kullanır.");
+  l_keys("MENÜ", "KOAKS", feet ? "M" : "FT", "ÖLÇ");
 }
 
 static void l_coax_screen(void) {
   char b[40];
   bool feet = !(L_CFG_FLAGS & L_FLAG_METRES);
   const char *u = feet ? "ft" : "m";
-  l_title("COAX TEST", NULL);
+  l_title("KOAKS TESTİ", NULL);
   if (!l_live || L.cx_step) l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
   else l_fill(0, 44, L_W, 62, C_BG);            // a jog step: only the length
   if (L.cx_step == 0) {
-    l_text(8, 28, 0, 1, C_MUTED, C_BG, "Real length of the cable (optional)");
+    l_text(8, 28, 0, 1, C_MUTED, C_BG, "Kablo gerçek uzunluğu (isteğe bağlı)");
     if (L.cx_len10) {
       plot_printf(b, sizeof b, "%d.%d", L.cx_len10 / 10, L.cx_len10 % 10);
       int w = l_text(8, 50, 0, 5, C_TEXT, C_BG, b);
       l_text(14 + w, 80, 0, 2, C_TEXT, C_BG, u);
-    } else l_text(8, 66, 0, 2, C_MUTED, C_BG, "Not given");
+    } else l_text(8, 66, 0, 2, C_MUTED, C_BG, "Girilmedi");
     int st = l_cx_steps[L.cx_lstep];
     if (st < 10) plot_printf(b, sizeof b, "0.1 %s", u);
     else plot_printf(b, sizeof b, "%d %s", st / 10, u);
-    l_row(116, "STEP (TAP TO CHANGE)", b, C_ACCENT);
-    l_lines(8, 144, 1, C_TEXT, 14, "Enter the length you measured and\nCoax Test works out its velocity\nfactor (VF). Leave it at 0 to skip:\nthe impedance (Z0) needs no length.");
-    l_keys("MENU", "-", "+", "NEXT");
+    l_row(116, "ADIM (DOKUN)", b, C_ACCENT);
+    l_lines(8, 144, 1, C_TEXT, 14, "Ölçtüğünüz uzunluğu girin,\nKoaks Testi hız faktörünü (VF)\nbulur. Atlamak için 0 bırakın:\nempedans (Z0) uzunluk istemez.");
+    l_keys("MENÜ", "-", "+", "İLERİ");
     return;
   }
   if (L.cx_step == 1 || L.cx_step == 2) {
-    plot_printf(b, sizeof b, "Step %d of 2", L.cx_step);
+    plot_printf(b, sizeof b, "Adım %d / 2", L.cx_step);
     l_text(8, 28, 0, 1, C_MUTED, C_BG, b);
-    l_text(8, 48, 0, 1, C_TEXT, C_BG, L.cx_step == 1 ? "Cable on PORT 1 (CH0), far end" : "Now put a SHORT on the far end");
-    l_text(8, 70, 0, 4, C_ACCENT, C_BG, L.cx_step == 1 ? "OPEN" : "SHORTED");
-    l_text(8, 104, 0, 1, C_MUTED, C_BG, L.cx_step == 1 ? "Nothing on the far end." : "A shorting plug, or the centre");
-    if (L.cx_step == 2) l_text(8, 118, 0, 1, C_MUTED, C_BG, "pin tied to the shield.");
+    l_text(8, 48, 0, 1, C_TEXT, C_BG, L.cx_step == 1 ? "Kablo PORT 1'de (CH0), uzak uç" : "Şimdi uzak uca SHORT takın");
+    l_text(8, 70, 0, 4, C_ACCENT, C_BG, L.cx_step == 1 ? "OPEN" : "KISA DEVRE");
+    l_text(8, 104, 0, 1, C_MUTED, C_BG, L.cx_step == 1 ? "Uzak uçta hiçbir şey olmasın." : "Kısa devre fişi ya da merkez");
+    if (L.cx_step == 2) l_text(8, 118, 0, 1, C_MUTED, C_BG, "pini ekrana bağlayın.");
     if (L.cx_err) {
-      const char *m1 = L.cx_err == L_CX_NOCAL ? "No reading: calibrate HF ALL" : L.cx_err == L_CX_LOADED ? "Far end loaded: take the" :
-                       L.cx_err == L_CX_LONG ? "Too long to measure." : L.cx_err == L_CX_SHORTED ? "The far end reads as a short." : "The far end doesn't read as";
-      const char *m2 = L.cx_err == L_CX_NOCAL ? "(and VHF/UHF for short cables)." : L.cx_err == L_CX_LOADED ? "antenna or load off." :
-                       L.cx_err == L_CX_LONG ? "" : L.cx_err == L_CX_SHORTED ? "Open it (or a fault?) and MEASURE." : "a short. Check it and MEASURE.";
+      const char *m1 = L.cx_err == L_CX_NOCAL ? "Okuma yok: HF TÜMÜ'nü kalibre" : L.cx_err == L_CX_LOADED ? "Uzak uç yüklü:" :
+                       L.cx_err == L_CX_LONG ? "Ölçmek için çok uzun." : L.cx_err == L_CX_SHORTED ? "Uzak uç kısa devre okunuyor." : "Uzak uç kısa devre";
+      const char *m2 = L.cx_err == L_CX_NOCAL ? "(kısa kablolar için VHF/UHF de)." : L.cx_err == L_CX_LOADED ? "anteni veya yükü çıkarın." :
+                       L.cx_err == L_CX_LONG ? "" : L.cx_err == L_CX_SHORTED ? "Açın (ya da arıza mı?) ve ÖLÇ." : "okunmuyor. Kontrol edip ÖLÇ.";
       l_text(8, 150, 0, 1, C_WARN, C_BG, m1);
       l_text(8, 164, 0, 1, C_WARN, C_BG, m2);
     }
-    l_keys("BACK", NULL, NULL, "MEASURE");
+    l_keys("GERİ", NULL, NULL, "ÖLÇ");
     return;
   }
   // Results
-  l_text(8, 28, 0, 1, C_MUTED, C_BG, "IMPEDANCE (Z0)");
+  l_text(8, 28, 0, 1, C_MUTED, C_BG, "EMPEDANS (Z0)");
   if (L.cx_z0 > 0) {
     plot_printf(b, sizeof b, L.cx_z0 < 100 ? "%.1f" : "%.0f", ARG_F(L.cx_z0));
     int w = l_text(8, 44, 0, 5, C_TEXT, C_BG, b);
     l_text(14 + w, 74, 0, 2, C_TEXT, C_BG, "ohm");
   } else {
-    l_text(8, 52, 0, 2, C_WARN, C_BG, "Couldn't tell");
-    l_text(8, 78, 0, 1, C_MUTED, C_BG, "Try a longer cable, or check both ends.");
+    l_text(8, 52, 0, 2, C_WARN, C_BG, "Bulunamadı");
+    l_text(8, 78, 0, 1, C_MUTED, C_BG, "Daha uzun kablo ya da uçları kontrol edin.");
   }
   int y = 110;
   l_hline(y - 6, C_LINE);
@@ -1187,81 +1254,81 @@ static void l_coax_screen(void) {
   if (len > 0 && L.cx.delay > 0) {
     float vf = 2.0f * len / (299792458.0f * L.cx.delay);
     plot_printf(b, sizeof b, "%.2f", ARG_F(vf));
-    l_row(y, "VELOCITY FACTOR", b, vf < 0.3f || vf > 1.0f ? C_WARN : C_ACCENT); y += 16;
+    l_row(y, "HIZ FAKTÖRÜ", b, vf < 0.3f || vf > 1.0f ? C_WARN : C_ACCENT); y += 16;
     plot_printf(b, sizeof b, "%d.%d %s", L.cx_len10 / 10, L.cx_len10 % 10, u);
-    l_row(y, "LENGTH (YOURS)", b, C_TEXT); y += 16;
-    if (vf < 0.3f || vf > 1.0f) { l_text(8, y + 4, 0, 1, C_WARN, C_BG, "That VF is unlikely: check the length."); y += 18; }
-  } else { l_row(y, "VELOCITY FACTOR", "enter a length", C_MUTED); y += 16; }
+    l_row(y, "UZUNLUK (SİZİN)", b, C_TEXT); y += 16;
+    if (vf < 0.3f || vf > 1.0f) { l_text(8, y + 4, 0, 1, C_WARN, C_BG, "Bu VF olası değil: uzunluğa bakın."); y += 18; }
+  } else { l_row(y, "HIZ FAKTÖRÜ", "uzunluk girin", C_MUTED); y += 16; }
   plot_printf(b, sizeof b, "%.1f ns", ARG_F(L.cx.delay * 0.5e9f));
-  l_row(y, "DELAY (ONE WAY)", b, C_TEXT); y += 24;
-  l_text(8, y, 0, 1, C_MUTED, C_BG, "Z0 from open and short: needs no VF.");
-  l_text(8, y + 14, 0, 1, C_MUTED, C_BG, "Most coax is 50 or 75 ohm.");
-  l_keys("MENU", feet ? "M" : "FT", NULL, "AGAIN");
+  l_row(y, "GECİKME (TEK YÖN)", b, C_TEXT); y += 24;
+  l_text(8, y, 0, 1, C_MUTED, C_BG, "Z0 açık ve kısa devreden: VF gerekmez.");
+  l_text(8, y + 14, 0, 1, C_MUTED, C_BG, "Çoğu koaks 50 veya 75 ohm'dur.");
+  l_keys("MENÜ", feet ? "M" : "FT", NULL, "TEKRAR");
 }
 
 static void l_cal_step_screen(void) {
   char b[40];
-  l_title("CALIBRATE", l_cal_ranges[L.cal_range].name);
+  l_title("KALİBRASYON", l_cal_ranges[L.cal_range].name);
   l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
-  plot_printf(b, sizeof b, "Step %d of 3", L.cal_step + 1);
+  plot_printf(b, sizeof b, "Adım %d / 3", L.cal_step + 1);
   l_text(8, 26, 0, 1, C_MUTED, C_BG, b);
-  l_text(8, 46, 0, 1, C_TEXT, C_BG, "Attach the");
+  l_text(8, 46, 0, 1, C_TEXT, C_BG, "Takın:");
   l_text(8, 66, 0, 4, C_ACCENT, C_BG, l_cal_part[L.cal_step]);
-  l_lines(8, 112, 1, C_MUTED, 12, "On PORT 1 (CH0), finger-tight,\nthen MEASURE.");
+  l_lines(8, 112, 1, C_MUTED, 12, "PORT 1'e (CH0), hafifçe sıkın,\nsonra ÖLÇ.");
   for (int i = 0; i < 3; i++) {
     int y = 148 + i * 26;
     pixel_t c = i < L.cal_step ? C_GOOD : i == L.cal_step ? C_ACCENT : C_MUTED;
     l_text(16, y, 0, 2, c, C_BG, l_cal_part[i]);
-    l_text(L_W - 16, y + 4, 2, 1, c, C_BG, i < L.cal_step ? "done" : i == L.cal_step ? "now" : "");
+    l_text(L_W - 16, y + 4, 2, 1, c, C_BG, i < L.cal_step ? "tamam" : i == L.cal_step ? "şimdi" : "");
   }
   if (L.cal_warn) {
-    static const char *const looks[5] = {"", "an OPEN", "a SHORT", "a LOAD", "a LOAD"};
+    static const char *const looks[5] = {"", "bir OPEN", "bir SHORT", "bir LOAD", "bir LOAD"};
     if (L.cal_warn == 5) {
-      l_lines(8, 232, 1, C_WARN, 12, "OPEN and SHORT read alike:\nredo OPEN.");
+      l_lines(8, 232, 1, C_WARN, 12, "OPEN ve SHORT aynı okunuyor:\nOPEN'ı yineleyin.");
     } else if (L.cal_warn == 4) {
-      l_lines(8, 232, 1, C_WARN, 12, L.cal_step == 2 ? "OPEN and LOAD read alike:\nredo OPEN." : "The OPEN step read a LOAD:\nredo OPEN.");
+      l_lines(8, 232, 1, C_WARN, 12, L.cal_step == 2 ? "OPEN ve LOAD aynı okunuyor:\nOPEN'ı yineleyin." : "OPEN adımı LOAD okudu:\nOPEN'ı yineleyin.");
     } else {
-      plot_printf(b, sizeof b, "That reads like %s.", looks[L.cal_warn]);
+      plot_printf(b, sizeof b, "Bu %s gibi okunuyor.", looks[L.cal_warn]);
       l_text(8, 232, 0, 1, C_WARN, C_BG, b);
-      l_text(8, 244, 0, 1, C_WARN, C_BG, "Check the part.");
+      l_text(8, 244, 0, 1, C_WARN, C_BG, "Parçayı kontrol edin.");
     }
-    l_keys("BACK", L.cal_warn == 5 ? NULL : "IGNORE", NULL, L.cal_warn >= 4 ? "REDO" : "MEASURE");
-  } else l_keys("BACK", NULL, NULL, "MEASURE");
+    l_keys("GERİ", L.cal_warn == 5 ? NULL : "YOK SAY", NULL, L.cal_warn >= 4 ? "TEKRAR" : "ÖLÇ");
+  } else l_keys("GERİ", NULL, NULL, "ÖLÇ");
 }
 
 static void l_cal_done_screen(void) {
-  l_title("CALIBRATE", NULL);
+  l_title("KALİBRASYON", NULL);
   l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
   if (L.cal_bad) {
-    l_text(8, 30, 0, 3, C_WARN, C_BG, "Not saved");
-    l_lines(8, 70, 1, C_TEXT, 12, "Flash didn't keep the calibration.\nTry again; if it fails again,\nplease open an issue on GitHub.");
+    l_text(8, 30, 0, 3, C_WARN, C_BG, "Kaydedilmedi");
+    l_lines(8, 70, 1, C_TEXT, 12, "Flash kalibrasyonu saklamadı.\nTekrar deneyin; yine olmazsa\nGitHub'da konu açın.");
   } else {
-    l_text(8, 30, 0, 3, C_GOOD, C_BG, "Calibrated");
+    l_text(8, 30, 0, 3, C_GOOD, C_BG, "Kalibre edildi");
     l_text(8, 70, 0, 2, C_TEXT, C_BG, l_cal_ranges[L.cal_range].name);
-    l_lines(8, 96, 1, C_MUTED, 12, "Every band in this range now\nuses it.");
+    l_lines(8, 96, 1, C_MUTED, 12, "Bu aralıktaki her bant artık\nbunu kullanır.");
   }
-  l_keys("MENU", "REDO", NULL, "CHECK");
+  l_keys("MENÜ", "TEKRAR", NULL, "KONTROL");
 }
 
 static void l_about_screen(void) {
-  l_title("ABOUT", NULL);
+  l_title("HAKKINDA", NULL);
   l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
   l_text(8, 28, 0, 3, C_ACCENT, C_BG, "DipStick");
   l_text(8, 62, 0, 2, C_ACCENT, C_BG, "Lite");
   l_text(L_W - 8, 68, 2, 1, C_TEXT, C_BG, DT_LITE_VERSION);
-  l_text(8, 86, 0, 1, C_ACCENT, C_BG, "Community built");     // for everyone who tests, reports and sends code
-  l_text(8, 99, 0, 1, C_TEXT, C_BG, "by Dude Tested and Friends");
-  l_lines(8, 118, 1, C_MUTED, 12, "Free and open source (GPL).\nBuilt on NanoVNA-D by DiSlord,\nfrom the original NanoVNA by edy555.");
+  l_text(8, 86, 0, 1, C_ACCENT, C_BG, "Topluluk yapımı");     // for everyone who tests, reports and sends code
+  l_text(8, 99, 0, 1, C_TEXT, C_BG, "Dude Tested ve arkadaşları");
+  l_lines(8, 118, 1, C_MUTED, 12, "Özgür ve açık kaynak (GPL).\nDiSlord'un NanoVNA-D'si üzerine,\nedy555'in özgün NanoVNA'sından.");
   l_lines(8, 160, 1, C_MUTED, 12, "github.com/HamRadioDude/\nNanoVNA-DipStick");
   if (L.about_taps >= 5) {
     l_fill(12, 196, L_W - 24, 40, C_ACCENT);
-    l_text(L_W / 2, 206, 1, 2, C_BG, C_ACCENT, "DUDE APPROVED");
+    l_text(L_W / 2, 206, 1, 2, C_BG, C_ACCENT, "DUDE ONAYLI");
   }
-  l_keys("BACK", NULL, NULL, NULL);                 // back to Settings
+  l_keys("GERİ", NULL, NULL, NULL);                 // back to Settings
 }
 
 static void l_keypad_screen(void) {
-  l_title(L.kp_target ? "ENTER TARGET" : "ENTER FREQUENCY", NULL);
+  l_title(L.kp_target ? "HEDEF GİR" : "FREKANS GİR", NULL);
   if (!l_live) {
     l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
     for (int i = 0; i < 12; i++) {
@@ -1272,18 +1339,18 @@ static void l_keypad_screen(void) {
     }
   }
   l_textf(L_W - 10, 30, 2, 3, C_TEXT, C_BG, L_W - 20, L.kp);
-  l_textf(8, 68, 0, 1, L.kp_err ? C_WARN : C_MUTED, C_BG, L_W - 16, L.kp_err ? L.kp_err : "Type it, then press kHz or MHz.");
-  l_keys("BACK", L.kp_target ? "RESET" : NULL, "kHz", "MHz");    // RESET: the target back to the MODE's frequency
+  l_textf(8, 68, 0, 1, L.kp_err ? C_WARN : C_MUTED, C_BG, L_W - 16, L.kp_err ? L.kp_err : "Yazın, sonra kHz veya MHz'e basın.");
+  l_keys("GERİ", L.kp_target ? "SIFIRLA" : NULL, "kHz", "MHz");    // RESET: the target back to the MODE's frequency
 }
 
 static void l_render(void) {
   l_live = !L.dirty;                     // only a sweep or a value change: no clear, no flash
   L.dirty = L.live = false;
   switch (L.view) {
-    case LV_MENU:      l_list("DIPSTICK LITE", LM_MAIN_N, l_menu_label, l_menu_value); l_keys(NULL, "UP", "DOWN", "OPEN"); break;
-    case LV_SETTINGS:  l_list("SETTINGS", LM_SET_N, l_set_label, l_set_value); l_keys("MENU", "UP", "DOWN", "OPEN"); break;
-    case LV_BANDS:     l_list("BANDS", DT_BAND_COUNT, l_band_label, l_band_value); l_keys("MENU", "UP", "DOWN", "OPEN"); break;
-    case LV_CAL_SETUP: l_list("CALIBRATE", L_CAL_PRESETS, l_cal_label, l_cal_value); l_keys("MENU", "UP", "DOWN", "START"); break;
+    case LV_MENU:      l_list("DIPSTICK LITE", LM_MAIN_N, l_menu_label, l_menu_value); l_keys(NULL, "YUKARI", "AŞAĞI", "AÇ"); break;
+    case LV_SETTINGS:  l_list("AYARLAR", LM_SET_N, l_set_label, l_set_value); l_keys("MENÜ", "YUKARI", "AŞAĞI", "AÇ"); break;
+    case LV_BANDS:     l_list("BANTLAR", DT_BAND_COUNT, l_band_label, l_band_value); l_keys("MENÜ", "YUKARI", "AŞAĞI", "AÇ"); break;
+    case LV_CAL_SETUP: l_list("KALİBRASYON", L_CAL_PRESETS, l_cal_label, l_cal_value); l_keys("MENÜ", "YUKARI", "AŞAĞI", "BAŞLA"); break;
     case LV_CHECK:     l_check_screen(); break;
     case LV_TUNE:      l_tune_screen(); break;
     case LV_CHART:     l_chart_screen(); break;

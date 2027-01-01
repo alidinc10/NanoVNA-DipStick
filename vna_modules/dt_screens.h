@@ -6,11 +6,34 @@
 #pragma once
 #include "dt_gfx.h"
 
+// The F V2 Rev.D from V0.19, and the F V3: the rough wide range, in a sixth calibration slot.
+#if defined(DT_FV2) && !defined(DT_FV2_REVC) && !defined(DT_F1) && !defined(DT_DEEPVNA)
+#define DT_CAL_EVERYTHING     // not the Rev.C: no room there for a sixth calibration slot
+#endif
+// DipStick 2.0 for the F V2 (Rev.C and Rev.D) and the F V3: the PORT 2 screens, the resonance marks
+// and the jig. Rev.C fits them now that #349 builds it for size; the V3's receiver has a PORT 2
+// input too (rf_v3.c). The DeepVNA 101 from V0.5 too: PORT 2 through its codec's IN1, below DT_S21_MAX_HZ.
+#if defined(DT_FV2) && !defined(DT_F1)
+#define DT_S21
+#define DT_RES_MARK
+#define DT_CHOKE_JIG
+#endif
+// Calibrate on the whole F V2 family from V0.19: what is done shows in green, CLEAR removes one
+// calibration, and a whole range replaces the older ones inside it. The Rev.C and the V3 have no
+// room for Everything's slot, so they get these without it. (Wherever Everything is, these are too.)
+#if defined(DT_FV2) && !defined(DT_F1) && !defined(DT_DEEPVNA)
+#define DT_CAL_MANAGE
+#endif
+// The marker on the SWR, Smith and R + jX charts reads |Z| and phase as well, so one screen shows R, X,
+// |Z|, phase, SWR and return loss at any frequency of the sweep (#70, asked for by MM0OPX). Each model
+// turns it on with its next version (-DDT_MARK_ALL), so the released files stay as they are until then.
+
 // DipStick 2.0 features that are on the H4 only so far. The ports (DT_V2: the NanoVNA-F V2, V3,
 // NanoVNA-F and V2_2 builds) are built without them, so their files stay as they are until each
 // has been tried on its own hardware.
 #ifndef DT_V2
 #define DT_CAL_EVERYTHING     // a fourth range in Calibrate: one rough calibration over 1.5 to 1000 MHz
+#define DT_CAL_MANAGE         // Calibrate marks what is done, CLEAR removes one, a whole range replaces what is inside it
 #define DT_ADVICE_GATE        // Antenna Check: no trim advice while the best SWR is still HI (10 or more): the
                               // lowest noisy point of an antenna that matches nowhere is not a dip (#324, found
                               // and fixed on Lite by Slushy90)
@@ -46,6 +69,7 @@ enum {
   DT_SCR_HELP,         // help text for a screen (note), paragraphs split by '\n'
   DT_SCR_COAXT,        // Coax Test: length, open, short, Z0 and VF
   DT_SCR_FILTER,       // Filter Check: what the filter between the ports passes and blocks (DT_S21)
+  DT_SCR_PC,           // a program on the computer is using the VNA (F V2 USB console)
 };
 
 enum { DT_CHART_SWR = 0, DT_CHART_SMITH, DT_CHART_RX, DT_CHART_COUNT,
@@ -61,7 +85,11 @@ enum { DT_CHART_SWR = 0, DT_CHART_SMITH, DT_CHART_RX, DT_CHART_COUNT,
 #define DTM_OPEN       0x40
 #define DTM_VALID      0x80
 
+#ifdef DT_DEEPVNA
+#define DT_LIST_MAX   14             // Settings has Units and Antenna trim too; its unlisted entries still need a row each
+#else
 #define DT_LIST_MAX   12
+#endif
 extern uint8_t dt_help_clipped;      // set by the last help page drawn if any of its text did not make it
 #define DT_COAX_LIST_MAX 12          // Cable Check selector: one row per coax type
 // Glyphs outside ASCII in the DipStick fonts
@@ -120,6 +148,9 @@ typedef struct {
   uint8_t ref_n;
   uint32_t ref_f0, ref_f1;
   const char *ref_label;       // e.g. "#3  1.20 @ 14.050"
+#ifdef DT_DEEPVNA
+  const char *trim1, *trim2;   // Antenna Check: how much to cut or add for the antenna type in Settings, or NULL
+#endif
   // tune mode (uses swr, r, x, uncal; flags DTM_VALID / DTM_OPEN)
   uint32_t tune_f, tune_step;
   float tune_best;             // lowest SWR seen at this frequency, 0 = none
@@ -203,6 +234,11 @@ typedef struct {
 #endif
   // about
   const char *version;
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1) && (!defined(DT_DEEPVNA) || defined(DT_FV2_USB))
+  // PC connected (the F V2's USB console; the DeepVNA's from V0.5)
+  const char *pc_cmd;          // the last command from the computer
+  uint16_t pc_sweeps;          // sweeps it has asked for
+#endif
 #ifndef DT_V2
   const char *build;           // "2026-12-15 20:07" (UTC), or NULL: what tells one build from another
 #endif
@@ -210,6 +246,12 @@ typedef struct {
 
 // Build the display list for the model's screen (call dt_gfx_render after)
 void dt_screen_build(const dt_model_t *m);
+
+#ifdef DT_FV2
+// F V2 V0.18 test 3: Antenna Check gives no trim advice while the best SWR is still HI (10 or more).
+// It said ON TARGET at SWR 27 (#324, found and fixed on Lite by Slushy90 in #326; on the H4 in DT-2.0).
+#define DT_ADVICE_GATE
+#endif
 
 // Layout constants shared with touch handling
 // DT_SMALL: the 2.8" V2_2 panel (240 x 320 portrait). Same pixel pitch as the
@@ -281,6 +323,9 @@ int dt_vf_key_at(int x, int y);
 // 2 to 2.5, 1 to 3.0, 0 above 3
 int dt_stars(float swr);
 int dt_key_at(const dt_model_t *m, int x);
+#if DT_SMALL
+int dt_title_end(const dt_model_t *m);   // 2.8": right edge of the title's cell, "?" included
+#endif
 
 // Number formatting without printf (keeps float printf code out of flash)
 char *dt_fmt_uint(char *p, uint32_t v);

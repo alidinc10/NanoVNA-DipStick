@@ -39,15 +39,17 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 # change, so the change itself has to clear the flag (otherwise it reads 0
 # whether or not the firmware guards against a leftover sweep).
 SAA2N_SCRIPT = ','.join([
-    'EXPECT:MAIN MENU', 'SHOT:menu',
-    'TAP:Settings', 'EXPECT:SETTINGS', 'SHOT:settings',
-    'TAP:About', 'EXPECT:ABOUT', 'SHOT:about', 'LONG', 'LONG', 'EXPECT:MAIN MENU',
-    'TAP:Advanced', 'EXPECT:ADVANCED', 'SHOT:advanced', 'LONG', 'EXPECT:MAIN MENU',
-    'TAP:Calibrate', 'EXPECT:CALIBRATE', 'SHOT:calibrate', 'C', 'EXPECT:#3', 'SHOT:cal_step1',
-    'LONG', 'LONG', 'EXPECT:MAIN MENU',
-    'CAL', 'TAP:Antenna Check', 'EXPECT:BANDS', 'SHOT:bands', 'C', 'EXPECT:HF', 'SHOT:hf_bands',
-    'R', 'R', 'R', 'R', 'R', 'FRESH', 'C', 'EXPECT:ANTENNA CHECK', 'FLAG', 'SHOT:band_picked',
+    'EXPECT:ANA MENÜ', 'SHOT:menu',
+    'TAP:Ayarlar', 'EXPECT:AYARLAR', 'SHOT:settings',
+    'TAP:Hakkında', 'EXPECT:HAKKINDA', 'SHOT:about', 'LONG', 'LONG', 'EXPECT:ANA MENÜ',
+    'TAP:Gelişmiş', 'EXPECT:GELİŞMİŞ', 'SHOT:advanced', 'LONG', 'EXPECT:ANA MENÜ',
+    'TAP:Kalibrasyon', 'EXPECT:KALİBRASYON', 'SHOT:calibrate', 'C', 'EXPECT:#3', 'SHOT:cal_step1',
+    'LONG', 'LONG', 'EXPECT:ANA MENÜ',
+    'CAL', 'TAP:Anten Kontrolü', 'EXPECT:BANTLAR', 'SHOT:bands', 'C', 'EXPECT:HF', 'SHOT:hf_bands',
+    'R', 'R', 'R', 'R', 'R', 'FRESH', 'C', 'EXPECT:ANTEN KONTROLÜ', 'FLAG', 'SHOT:band_picked',
     'STALE', 'SHOT:leftover_sweep', 'FLAG', 'SWEEP', 'SHOT:fresh_sweep',
+    # the same step on a unit with its ports on the other side
+    'PORTS:top', 'LONG', 'P:160:255', 'C', 'SHOT:cal_step1_left',
 ])
 PLUS4_SCRIPT = ('WAIT:300,SHOT:menu,C,WAIT:200,SHOT:calibrate,C,WAIT:200,SHOT:cal_step1,'
                 'C,WAIT:3000,C,WAIT:3000,C,WAIT:3000,SHOT:calibrated,C,WAIT:2000,SHOT:antenna_check')
@@ -134,7 +136,9 @@ def main():
         else:
             print('skip bootloader: no bootloader/binary.bin here', flush=True)
 
-        code, o = run('emu_dt.py', img, elf, out, SAA2N_SCRIPT)
+        # the 2.8" status bar shortens the Antenna Check title to fit beside its cells
+        walk = SAA2N_SCRIPT.replace('EXPECT:ANTEN KONTROLÜ', 'EXPECT:ANTEN KONTROL') if '2.8inch' in os.path.basename(img) else SAA2N_SCRIPT
+        code, o = run('emu_dt.py', img, elf, out, walk)
         m = re.search(r'^panel (\d+x\d+)', o, re.M)
         ok = code == 0 and o.rstrip().endswith('ok')
         result('screen walk', ok, (f'panel {m.group(1)}' if m else '') if ok else o.strip()[-300:])

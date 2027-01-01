@@ -52,6 +52,10 @@ char *dt_fmt_uint(char *p, uint32_t v) {
 }
 
 char *dt_fmt_fixed(char *p, float v, int decimals) {
+#ifdef DT_DEEPVNA
+  if (isnan(v)) { memcpy(p, "--", 3); return p + 2; }
+  if (isinf(v)) { if (v < 0) *p++ = '-'; memcpy(p, "INF", 4); return p + 3; }
+#endif
   if (v < 0) { *p++ = '-'; v = -v; }
   // Cap the size: an infinite or huge value (R and X near an open) would make the cast below
   // undefined and the text longer than the buffers it goes into. Nothing shown needs more.
@@ -85,14 +89,62 @@ static const dt_theme_t *T;
 // Curve points for dt_polyline (it copies them), kept off the small UI thread stack
 static int16_t dt_pts[2 * (DT_CHART_MAX + 1)];
 
+#if DT_SMALL
+// 2.8": the left edge of the cells on the right of the status bar, as status_bar() lays them out
+static int status_cells_x(const dt_model_t *m) {
+  int r = DT_W;
+  if (m->battery >= 0) {
+    char buf[8], *e = dt_fmt_uint(buf, m->battery); e[0] = '%'; e[1] = 0;
+    r -= dt_text_width(&dt_font_small, buf) + 12;
+  }
+  if (m->z75) r -= dt_text_width(&dt_font_small, "75 " OHM) + 12;
+  if (m->cal >= 0) r -= dt_text_width(&dt_font_small, m->cal == 2 ? "ÖN KAL" : m->cal ? "KALİBRE" : "KAL YOK") + 12;
+  if (m->band) r -= dt_text_width(&dt_font_small, m->band) + 12;
+  return r;
+}
+
+// 2.8": the title as it fits beside those cells. A long band name ("ADS-B 1090") leaves no
+// room for "ANTENNA CHECK ?", so whole words drop from the end ("ANTENNA ?"), down to none.
+// The "?" always stays. Returns m->title, or t (24 bytes) holding the shorter one
+static const char *status_title(const dt_model_t *m, char *t) {
+  int room = status_cells_x(m) - 26 - 14 - (m->help ? 17 : 0);
+  if (dt_text_width(&dt_font_small, m->title) <= room) return m->title;
+  size_t n = strlen(m->title);
+  if (n > 23) n = 23;
+  memcpy(t, m->title, n); t[n] = 0;
+  for (;;) {
+    char *sp = strrchr(t, ' ');
+    if (!sp) { t[0] = 0; break; }
+    *sp = 0;
+    if (dt_text_width(&dt_font_small, t) <= room) break;
+  }
+  return t;
+}
+
+// 2.8": where the title's cell ends, its "?" included. A long title takes its "?" past the
+// middle ("ANTENNA CHECK ?" ends at x = 145), so the tap for help reaches this far
+int dt_title_end(const dt_model_t *m) {
+  char t[24];
+  return 26 + dt_text_width(&dt_font_small, status_title(m, t)) + 14 + (m->help ? 17 : 0);
+}
+#endif
+
 static void status_bar(const dt_model_t *m) {
   char buf[8];
   int x = 0, h = DT_STATUS_H;
   dt_rect(0, 0, 26, h - 1, T->accent);
   dt_text(13, 4, &dt_font_bodyb, T->on_accent, DT_CENTER, "DT");
   x = 26;
+#if DT_SMALL
+  char tb[24];
+  const char *title = status_title(m, tb);
+  if (title == tb) title = dt_strdup(tb);
+  int w = dt_text_width(&dt_font_small, title) + 14;
+  dt_text(x + 7, 5, &dt_font_small, T->accent_text, DT_LEFT, title);
+#else
   int w = dt_text_width(&dt_font_small, m->title) + 14;
   dt_text(x + 7, 5, &dt_font_small, T->accent_text, DT_LEFT, m->title);
+#endif
   if (m->help) {                                      // "?" in a box: tap the title for help
     int hx = x + w - 2;
     dt_frame(hx, 3, 15, 15, 1, T->muted);
@@ -121,7 +173,7 @@ static void status_bar(const dt_model_t *m) {
     dt_vline(r, 0, h, 1, T->border);
   }
   if (m->cal >= 0) {
-    const char *s = m->cal == 2 ? "BAŞLANGIÇ" : m->cal ? "KALİBRE" : "KAL YOK";
+    const char *s = m->cal == 2 ? (DT_SMALL ? "ÖN KAL" : "BAŞLANGIÇ") : m->cal ? "KALİBRE" : "KAL YOK";
     w = dt_text_width(&dt_font_small, s) + 12;
     r -= w;
     dt_text(r + 6, 5, &dt_font_small, m->cal == 1 ? T->text : T->warn, DT_LEFT, s);
@@ -226,7 +278,19 @@ static void soft_keys(const dt_model_t *m) {
     dt_color_t c = main ? T->on_accent : T->accent_text;
     if (m->keys[k][0] == DT_KEY_DOWN[0])    tri_down(x + w / 2, DT_KEYS_Y + DT_KEYS_H / 2, 9, c);
     else if (m->keys[k][0] == DT_KEY_UP[0]) tri_up(x + w / 2, DT_KEYS_Y + DT_KEYS_H / 2, 9, c);
+#if defined(DT_V2) && defined(DT_FV2)   // not the plain V2 ports yet: their released 2.0 file predates this
+    // A word too wide for its key (MEASURE in Choke Check's row of five, found on a Rev.D with 2.0
+    // test 1) is drawn in the lighter type, and in the small one if that is still too wide, so it
+    // keeps a margin inside the button. (The H4's keys are left as released; same fault there.)
+    else {
+      const dt_font_t *f = &dt_font_bodyb;
+      if (dt_text_width(f, m->keys[k]) > bw - 10) f = &dt_font_body;
+      if (dt_text_width(f, m->keys[k]) > bw - 10) f = &dt_font_small;
+      dt_text(x + w / 2, DT_KEYS_Y + 11 + (DT_KEYS_H - 36) / 2 + (dt_font_bodyb.height - f->height) / 2, f, c, DT_CENTER, m->keys[k]);
+    }
+#else
     else dt_text(x + w / 2, DT_KEYS_Y + 11 + (DT_KEYS_H - 36) / 2, &dt_font_bodyb, c, DT_CENTER, m->keys[k]);
+#endif
   }
 }
 
@@ -343,14 +407,28 @@ int dt_stars(float swr) {                               // by the SWR as shown, 
 static void rating(int x_right, int y, int s, int n) {
   int pitch = s + s / 2 - 1;                           // 14 px squares step 20, 9 px ones step 12
   int x = x_right - 4 * pitch - s;
-#ifndef DT_V2
+#if !defined(DT_V2) || (defined(DT_FV2) && !defined(DT_F1) && !defined(DT_DEEPVNA))
   dt_color_t on = T == &dt_themes[2] ? DT_RGB(230, 165, 0) : T == &dt_themes[1] ? DT_RGB(255, 90, 74) : DT_RGB(255, 208, 0);
-#else                                                  // (the ports take Night's red with their next version)
+#else                                                  // (the other ports take Night's red with their next version)
   dt_color_t on = T == &dt_themes[2] ? DT_RGB(230, 165, 0) : DT_RGB(255, 208, 0);
 #endif
   dt_color_t off = T->rule == T->border ? T->muted : T->border;
   for (int i = 0; i < 5; i++) dt_rect(x + i * pitch, y, s, s, i < n ? on : off);
 }
+
+#ifdef DT_SWR_COLORS
+// SWR in green, yellow and red: 1.5 : 1 and under, up to 2 : 1, over 2 : 1 (SP6VWN's DEV05, #299).
+// On the DT and DAY themes only: NIGHT keeps to its reds, PHOSPHOR to its greens, and CB SAFE to
+// blue and orange, which is the point of it. The yellow and red are Choke Check's (build_list).
+static bool swr_tri(void) { return T == &dt_themes[0] || T == &dt_themes[2]; }
+static dt_color_t swr_yellow(void) { return T == &dt_themes[2] ? DT_RGB(170, 110, 0) : DT_RGB(255, 208, 0); }
+static dt_color_t swr_red(void) { return T == &dt_themes[2] ? DT_RGB(196, 30, 30) : DT_RGB(255, 82, 70); }
+// The colour for a verdict on swr: green when good, else mid or hi as the theme has always had them
+static dt_color_t swr_tone(float swr, dt_color_t mid, dt_color_t hi) {
+  if (swr_tri()) return swr <= 1.5f ? T->good : swr <= 2.0f ? swr_yellow() : swr_red();
+  return swr <= 1.5f ? T->good : swr <= 2.0f ? mid : hi;
+}
+#endif
 
 static void build_list(const dt_model_t *m, int row_h) {
   int y = DT_STATUS_H;
@@ -400,7 +478,11 @@ static void build_list(const dt_model_t *m, int row_h) {
       //   Night         reds only, to keep night vision: brightest is best, dimmest is not effective
       //   Day           the same hues, darkened for a white screen
       //   CB Safe       blue, yellow, vermilion and purple, which stay apart for red-green color blindness
+#ifdef DT_SWR_COLORS
+      if (it->value_warn >= 2 && it->value_warn <= 5) {
+#else
       if (it->value_warn >= 2) {
+#endif
         static const dt_color_t ck[DT_THEME_COUNT][4] = {     // [theme][good, okay, not effective, not rated]
           { DT_RGB(46, 224, 127),  DT_RGB(255, 208, 0),  DT_RGB(255, 82, 70),  DT_RGB(255, 158, 27) },
           { DT_RGB(255, 138, 112), DT_RGB(200, 70, 58),  DT_RGB(150, 52, 43),  DT_RGB(255, 106, 85) },
@@ -411,6 +493,12 @@ static void build_list(const dt_model_t *m, int row_h) {
         int th = (int)(T - dt_themes);
         vc = ck[th < DT_THEME_COUNT ? th : 0][it->value_warn == 4 ? 0 : it->value_warn == 2 ? 1 : it->value_warn == 3 ? 2 : 3];
       }
+#endif
+#ifdef DT_SWR_COLORS
+      // An SWR between 1.5 and 2 (value_warn 6) and over 2 (7): yellow and red where the theme has them
+      // (Multi-band; after Choke Check's 2 to 5, which these must not take)
+      if (it->value_warn == 6) vc = swr_tri() ? swr_yellow() : (sel ? T->accent_text : T->muted);
+      if (it->value_warn == 7) vc = swr_tri() ? swr_red() : T->warn;
 #endif
       dt_text(r, y + (row_h - dt_font_small.height) / 2, &dt_font_small, vc, DT_RIGHT, it->value);
       if (it->stars) rating(r - dt_text_width(&dt_font_small, it->value) - 10, y + (row_h - 9) / 2, 9, it->stars);
@@ -467,7 +555,7 @@ static int graph_x(const dt_model_t *m, uint32_t f) {
 // say NO CAL where the verdict (GOOD, OK, HIGH) would be, and Tune's meter bar is gray too. Such a
 // reading can be low or high whatever the antenna is (TrashHauler, #147: 23cm read "1.42 GOOD"
 // with nothing calibrated). The H4 for now; the other models keep their screens.
-#ifndef DT_V2
+#if !defined(DT_V2) || (defined(DT_FV2) && !defined(DT_F1) && !defined(DT_DEEPVNA))   // the F V2 family from V0.19
 #define DT_ROUGH(m) ((m)->uncal)
 #else
 #define DT_ROUGH(m) 0
@@ -493,13 +581,23 @@ static void build_check(const dt_model_t *m) {
   } else {
     float ts = m->t_swr;                             // the big number: SWR where you'll operate
     if (ts < 9.995f) dt_fmt_fixed(b1, ts, 2); else strcpy(b1, "HI");
+#ifdef DT_SWR_COLORS
+    dt_text(14, y + 4, &dt_font_huge, DT_ROUGH(m) ? T->muted : (swr_tri() && !(m->flags & DTM_FLAT)) ? swr_tone(ts, 0, 0) : T->strong,
+            DT_LEFT, dt_strdup(b1));
+#else
     dt_text(14, y + 4, &dt_font_huge, DT_ROUGH(m) ? T->muted : T->strong, DT_LEFT, dt_strdup(b1));
+#endif
     const char *tag; dt_color_t tc;
     if (DT_ROUGH(m))           { tag = "KAL YOK"; tc = T->warn; }   // a number, but no verdict on it
     else if (m->flags & DTM_FLAT) { tag = "DÜZ"; tc = T->warn; }
     else if (ts <= 1.5f)       { tag = "İYİ"; tc = T->good; }
+#ifdef DT_SWR_COLORS
+    else if (ts <= 2.0f)       { tag = "UYGUN"; tc = swr_tone(ts, T->text, T->text); }
+    else                       { tag = "YÜKSEK"; tc = swr_tone(ts, T->warn, T->warn); }
+#else
     else if (ts <= 2.0f)       { tag = "UYGUN"; tc = T->text; }
     else                       { tag = "YÜKSEK"; tc = T->warn; }
+#endif
     dt_text(DT_W - 14, y + 26, &dt_font_big, tc, DT_RIGHT, tag);
     dt_text(DT_W - 14, y + 56, &dt_font_small, T->muted, DT_RIGHT, DT_ROUGH(m) ? "kaba okuma" : m->ref_label ? m->ref_label :
             ts <= 1.5f ? "1.5 : 1 altı" : ts <= 2.0f ? "2 : 1 altı" : "2 : 1 üstü");
@@ -515,7 +613,11 @@ static void build_check(const dt_model_t *m) {
     char *p = m->swr < 9.995f ? dt_fmt_fixed(b1, m->swr, 2) : cat(b1, "HI");
     if (m->flags & DTM_DIP_BELOW)      { cat(p, " alt kenarda");  bc = T->warn; }
     else if (m->flags & DTM_DIP_ABOVE) { cat(p, " üst kenarda"); bc = T->warn; }
+#ifdef DT_SWR_COLORS
+    else { p = cat(p, " @ "); dt_fmt_freq(p, m->f_dip); if (swr_tri() && !DT_ROUGH(m)) bc = swr_tone(m->swr, 0, 0); }
+#else
     else { p = cat(p, " @ "); dt_fmt_freq(p, m->f_dip); }
+#endif
   }
   row(y, rh, "EN İYİ SWR", ok ? dt_strdup(b1) : "-", bc); y += rh;
   if (ok) {
@@ -584,6 +686,11 @@ static void build_check(const dt_model_t *m) {
     if (m->flags & (DTM_DIP_BELOW | DTM_DIP_ABOVE)) {
       dt_text(DT_W - 14, y + 7, &dt_font_small, T->muted, DT_RIGHT, "dip taramanın");
       dt_text(DT_W - 14, y + 21, &dt_font_small, T->muted, DT_RIGHT, "dışında");
+#ifdef DT_DEEPVNA
+    } else if (dir && m->trim1) {                   // Antenna trim: how much, for the antenna type in Settings
+      dt_text(DT_W - 14, y + 3, &dt_font_body, T->accent_text, DT_RIGHT, m->trim1);
+      dt_text(DT_W - 14, y + 23, &dt_font_small, T->muted, DT_RIGHT, m->trim2);
+#endif
     } else if (dir) {
       uint32_t diff = m->f_dip > m->target ? m->f_dip - m->target : m->target - m->f_dip;
       char *p = cat(b2, "dip "); dt_fmt_freq(p, diff);
@@ -679,6 +786,10 @@ static void build_tune(const dt_model_t *m) {
     if (m->uncal) { tag = "KAL YOK"; tc = T->warn; }
 #endif
     dt_text(DT_W - 14, y + 26, &dt_font_big, tc, DT_RIGHT, tag);
+#elif defined(DT_SWR_COLORS)
+    dt_text(14, y + 4, &dt_font_huge, DT_ROUGH(m) ? T->muted : swr_tri() ? swr_tone(m->swr, 0, 0) : T->strong, DT_LEFT, dt_strdup(b1));
+    const char *tag = DT_ROUGH(m) ? "KAL YOK" : m->swr <= 1.5f ? "İYİ" : m->swr <= 2.0f ? "UYGUN" : "YÜKSEK";
+    dt_text(DT_W - 14, y + 26, &dt_font_big, DT_ROUGH(m) ? T->warn : swr_tone(m->swr, T->text, T->warn), DT_RIGHT, tag);
 #else
     dt_text(14, y + 4, &dt_font_huge, DT_ROUGH(m) ? T->muted : T->strong, DT_LEFT, dt_strdup(b1));
     const char *tag = DT_ROUGH(m) ? "KAL YOK" : m->swr <= 1.5f ? "İYİ" : m->swr <= 2.0f ? "UYGUN" : "YÜKSEK";
@@ -747,7 +858,11 @@ static void build_tune(const dt_model_t *m) {
   dt_rect(x0, y, w, bh, T->panel);
   if (ok) {
     int xe = meter_x(m->swr, x0, w);
+#ifdef DT_SWR_COLORS
+    dt_rect(x0, y, xe - x0 + 1, bh, DT_ROUGH(m) ? T->muted : swr_tone(m->swr, T->accent, T->warn));
+#else
     dt_rect(x0, y, xe - x0 + 1, bh, DT_ROUGH(m) ? T->muted : m->swr <= 1.5f ? T->good : m->swr <= 2.0f ? T->accent : T->warn);
+#endif
     if (m->tune_best > 0.0f) dt_vline(meter_x(m->tune_best, x0, w), y - 4, bh + 8, 2, T->strong);
   }
   static const float ticks[] = {1.0f, 1.5f, 2.0f, 3.0f};
@@ -811,22 +926,23 @@ static void cal_header(const dt_model_t *m, int y, const char *right) {
 
 #if DT_SMALL
 // 2.8" V2_2: same steps, packed into 240 x 320. No arrow (the V2's ports sit
-// differently from the H4's), one instruction line, and the wrong-part warning
-// is a single row instead of a boxed paragraph.
+// differently from the H4's), a short instruction, and the wrong-part warning
+// in a two-line box. No status bar here, so it all starts near the top and the
+// box keeps clear of the keys.
 static void build_cal_step(const dt_model_t *m) {
   char b[80], step[16];
-  dt_text(DT_W / 2, 26, &dt_font_big, T->accent_text, DT_CENTER, "PORT 1");
+  dt_text(DT_W / 2, 10, &dt_font_big, T->accent_text, DT_CENTER, "PORT 1");
   char *p = cat(step, "ADIM "); p = dt_fmt_uint(p, m->cal_step + 1); cat(p, " / 3");
-  cal_header(m, 54, dt_strdup(step));
+  cal_header(m, 38, dt_strdup(step));
   p = cat(b, cal_part[m->cal_step]); cat(p, " parçasını takın");
-  dt_text(18, 82, &dt_font_big, T->strong, DT_LEFT, dt_strdup(b));
+  dt_text(18, 66, &dt_font_big, T->strong, DT_LEFT, dt_strdup(b));
   if (m->cal_step == 0)
-    wrap(18, 112, DT_W - 36, &dt_font_small, T->para, "OPEN'ı PORT 1'e vidalayın. Parmak sıkılığı yeterli.", 15);
+    wrap(18, 96, DT_W - 36, &dt_font_small, T->para, "OPEN'ı PORT 1'e vidalayın. Parmak sıkılığı yeterli.", 15);
   else {
     p = cat(b, "PORT 1'de "); p = cat(p, cal_part[m->cal_step]); cat(p, " takın, sonra ÖLÇ.");
-    wrap(18, 112, DT_W - 36, &dt_font_small, T->para, dt_strdup(b), 15);
+    wrap(18, 96, DT_W - 36, &dt_font_small, T->para, dt_strdup(b), 15);
   }
-  int y = 150, rh = 30;
+  int y = 134, rh = 30;
   for (int i = 0; i < 3; i++, y += rh) {
     char n[2] = {(char)('1' + i), 0};
     bool cur = (i == m->cal_step), done = (m->cal_done_mask >> i) & 1;
@@ -849,19 +965,19 @@ static void build_cal_step(const dt_model_t *m) {
   }
   if (m->cal_warn) {                               // body type: bodyb has capitals only
     int warn = m->cal_warn;
-    y += 2;
-    dt_frame(14, y, DT_W - 28, 40, 2, T->warn);
+    y += 6;
+    dt_frame(14, y, DT_W - 28, 46, 2, T->warn);
     if (warn == 4 || warn == 5) {                  // 4: OPEN like the LOAD, 5: OPEN and SHORT the same part
-      dt_text(24, y + 4, &dt_font_body, T->warn, DT_LEFT,
+      dt_text(24, y + 6, &dt_font_body, T->warn, DT_LEFT,
               warn == 5 ? "OPEN ve SHORT aynı" : m->cal_step == 2 ? "OPEN ve LOAD aynı" : "OPEN, LOAD gibi okundu");
-      dt_text(24, y + 21, &dt_font_small, T->muted, DT_LEFT, "OPEN'ı PORT 1'e takın, YENİLE'ye basın.");
+      dt_text(24, y + 25, &dt_font_small, T->muted, DT_LEFT, "OPEN'ı PORT 1'e takın, YENİLE'ye basın.");
     } else {
       p = cat(b, "Bu bir ");
       cat(p, warn == 1 ? "OPEN" : warn == 2 ? "SHORT" : "LOAD"); cat(p, " gibi okundu.");
-      dt_text(24, y + 4, &dt_font_body, T->warn, DT_LEFT, dt_strdup(b));
+      dt_text(24, y + 6, &dt_font_body, T->warn, DT_LEFT, dt_strdup(b));
       p = cat(b, "Adım "); p = dt_fmt_uint(p, m->cal_step + 1); p = cat(p, ": ");
       p = cat(p, cal_part[m->cal_step]); cat(p, " gerekli.");
-      dt_text(24, y + 21, &dt_font_small, T->muted, DT_LEFT, dt_strdup(b));
+      dt_text(24, y + 25, &dt_font_small, T->muted, DT_LEFT, dt_strdup(b));
     }
   } else
     dt_text(18, y + 20, &dt_font_small, T->muted, DT_LEFT, "Parçalarda O, S ve L damgası var.");
@@ -873,6 +989,11 @@ static void build_cal_step(const dt_model_t *m) {
   char *p;
 #ifdef DT_S21
   if (m->cal_thru) {                                  // the THRU step: both ports, and it may be skipped
+    // A host with its own picture of its ports draws the THRU too (the SAA-2N's ports are on a long side,
+    // either way round: NANOVNA_V2/dt/dt_port_arrow.h)
+#if defined(DT_HOST_PORT_ARROW) && !DT_SMALL
+    thru_arrow();
+#else
     // The cable as a picture: an arrow at each port (PORT 2 top left, PORT 1 top right), joined below
     static const int16_t arrow1[] = {281, 2, 305, 32, 291, 32, 291, 84, 271, 84, 271, 32, 257, 32};
     static const int16_t arrow2[] = {61, 2, 85, 32, 71, 32, 71, 84, 51, 84, 51, 32, 37, 32};
@@ -882,6 +1003,7 @@ static void build_cal_step(const dt_model_t *m) {
     dt_text(92, 22, &dt_font_big, T->accent_text, DT_LEFT, "PORT 2");
     dt_text(250, 22, &dt_font_big, T->accent_text, DT_RIGHT, "PORT 1");
     dt_text(DT_W / 2, 50, &dt_font_small, T->muted, DT_CENTER, "kabloyla bağlı");
+#endif
     cal_header(m, 92, "İSTEĞE BAĞLI");
     dt_text(18, 126, &dt_font_title, T->strong, DT_LEFT, "THRU'yu bağlayın");
     wrap(18, 168, DT_W - 36, &dt_font_body, T->para, "PORT 1 ve PORT 2'yi kısa bir kabloyla birleştirin, sonra ÖLÇ.", 18);
@@ -938,6 +1060,13 @@ static void build_cal_step(const dt_model_t *m) {
       dt_text(50, y - 2, &dt_font_bodyb, T->warn, DT_LEFT, "PORT 2 SİNYAL ALMIYOR");
       p = cat(b, "Kabloyu iki porta da takın ya da "); p = cat(p, m->keys[0] ? m->keys[0] : "ATLA"); cat(p, ".");   // SKIP, or BACK to a PORT 2 screen
       dt_text(50, y + 16, &dt_font_body, T->para, DT_LEFT, dt_strdup(b));
+#ifdef DT_DEEPVNA
+      {
+        extern int dt_thru_db;                        // dt_ui.c: how far PORT 2 read below an OPEN
+        p = cat(b, "PORT 2: "); if (dt_thru_db < 0) { *p++ = '-'; *p = 0; } p = dt_fmt_uint(p, (uint32_t)(dt_thru_db < 0 ? -dt_thru_db : dt_thru_db)); cat(p, " dB (-30 gerekir)");
+        dt_text(50, y + 34, &dt_font_body, T->muted, DT_LEFT, dt_strdup(b));
+      }
+#endif
     } else {
       dt_frame(18, y + 2, 20, 20, 2, T->muted);
       dt_rect(27, y + 6, 2, 2, T->muted);
@@ -958,6 +1087,12 @@ static void build_cal_step(const dt_model_t *m) {
     dt_rect(35, y + 31, 2, 2, T->bg);
     const char *msg = NULL;
     int warn = m->cal_warn;
+#ifdef DT_DEEPVNA
+    if (warn == 6 || warn == 7) {
+      dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, warn == 6 ? "Ölçüm başarısız" : "Geçersiz kalibrasyon");
+      msg = warn == 6 ? "Bağlantıyı kontrol edip tekrar ölçün." : "OPEN'ı yineleyip üç adımı tekrarlayın.";
+    } else
+#endif
     if (warn == 4) {
       bool alike = m->cal_step == 2;                 // found at the LOAD step: which of the two was wrong is not known
       dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, alike ? "OPEN ve LOAD aynı" : "OPEN, LOAD gibi okundu");
@@ -989,16 +1124,32 @@ static void build_cal_step(const dt_model_t *m) {
 static void build_cal_done(const dt_model_t *m) {
   char b[48], *p;
   status_bar(m);
+#ifdef DT_DEEPVNA
+  if (m->cal_save_bad == 2) {
+    dt_frame(18, 40, 48, 48, 3, T->warn);
+    dt_text(80, 40, &dt_font_title, T->warn, DT_LEFT, "Kurtarma bekliyor");
+    wrap(18, 112, DT_W - 36, &dt_font_body, T->para,
+         "Yeni kalibrasyon günlük kaydında güvende. Yuva yazımını yeniden denemek için yeniden başlatın. Kurtarma başarılı olana kadar yazılımı güncellemeyin.", 18);
+    soft_keys(m);
+    return;
+  }
+#endif
   if (m->cal_save_bad) {                      // flash did not hold it: say so plainly
     dt_frame(18, 40, 48, 48, 3, T->warn);
     dt_rect(39, 50, 6, 18, T->warn);           // drawn "!" (the title font has no '!')
     dt_rect(39, 73, 6, 6, T->warn);
     dt_text(80, 40, &dt_font_title, T->warn, DT_LEFT, "Kaydedilmedi");
+#ifdef DT_DEEPVNA
+    dt_text(80, 76, &dt_font_small, T->muted, DT_LEFT, "Flash yazma veya doğrulama başarısız");
+    wrap(18, 112, DT_W - 36, &dt_font_body, T->para,
+         "Önceki oturum geri yüklendi. Bekleyen bir günlük kaydı kurtarma isteyebilir. Kalibrasyonu tekrar denemek için TEKRAR'a basın.", 18);
+#else
     dt_text(80, 76, &dt_font_small, T->muted, DT_LEFT, DT_SMALL ? "Flash saklamadı" : "Ölçüldü ama flash saklamadı");
     wrap(18, 112, DT_W - 36, &dt_font_body, T->para, DT_SMALL
          ? "Kalibrasyon kapatana kadar çalışır ama kaydedilmedi. Bir kez daha deneyin; yine olmazsa GitHub'da konu açın." :
          "Kalibrasyon kapatana kadar çalışır ama kaydedilmedi. 128 KB flash bildiren H4 modellerinde "
          "üst flash garanti değildir. Tekrar deneyin; yine olmazsa GitHub'da konu açın.", 18);
+#endif
     soft_keys(m);
     return;
   }
@@ -1040,7 +1191,11 @@ static void build_cal_done(const dt_model_t *m) {
 #ifdef DT_CAL_EVERYTHING
   if (m->cal_rough)
     wrap(18, y, DT_W - 36, &dt_font_body, T->para,
+#ifdef DT_V2
+         "DipStick bunu başka kalibrasyonun ulaşmadığı her yerde kullanır; 1-1000 MHz arası her aralık artık kalibre etmeden açılır. "
+#else
          "DipStick bunu başka kalibrasyonun ulaşmadığı her yerde kullanır; 1.5-1000 MHz arası her aralık artık kalibre etmeden açılır. "
+#endif
          "Kabadır: noktaları 5 MHz arayla. Hassas okuma için aralığı veya bandı da kalibre edin.", 18);
   else
 #endif
@@ -1058,6 +1213,27 @@ static void qr_block(int x, int y, const dt_qr_t *q, int scale, const char *labe
   dt_bits(x + 2 * scale, y + 2 * scale, q->bits, q->n, q->stride, scale, DT_RGB(0, 0, 0));
   dt_text(x + side / 2, y + side + 4, &dt_font_small, T->muted, DT_CENTER, label);
 }
+
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1) && (!defined(DT_DEEPVNA) || defined(DT_FV2_USB))   // the boards with the USB console
+// PC CONNECTED: the screen steps aside while a program on the computer drives the VNA
+static void build_pc(const dt_model_t *m) {
+  char b[48];
+  int y = DT_STATUS_H + 40;
+  dt_text(DT_W / 2, y, &dt_font_big, T->accent_text, DT_CENTER, "PC BAĞLANDI");
+  y += 50;
+  y += wrap(18, y, DT_W - 36, &dt_font_body, T->para, "Bilgisayardaki bir program VNA'yı kullanıyor.", 18) + 18;
+  dt_text(18, y, &dt_font_small, T->muted, DT_LEFT, "SON KOMUT");
+  dt_text(18, y + 16, &dt_font_body, T->strong, DT_LEFT, m->pc_cmd ? m->pc_cmd : "");
+  y += 48;
+  dt_text(18, y, &dt_font_small, T->muted, DT_LEFT, "TARAMALAR");
+  { char *p = b; uint32_t v = m->pc_sweeps, d = 10000; int any = 0;
+    for (; d; d /= 10) { int c = (int)(v / d % 10); if (c || any || d == 1) { *p++ = (char)('0' + c); any = 1; } }
+    *p = 0; }
+  dt_text(18, y + 16, &dt_font_body, T->strong, DT_LEFT, dt_strdup(b));
+  y += 56;
+  wrap(18, y, DT_W - 36, &dt_font_small, T->muted, "DipStick'i yeniden kullanmak için bilgisayarda taramayı durdurun: bu ekran son komuttan 3 sn sonra kapanır.", 15);
+}
+#endif
 
 static void build_about(const dt_model_t *m) {
   status_bar(m);
@@ -1089,7 +1265,9 @@ static void build_about(const dt_model_t *m) {
   dt_hline(0, y, DT_W, 1, T->border);
   y += 10;
   y += wrap(18, y, DT_W - 36, &dt_font_body, T->para,
-#if defined(DT_F1)
+#if defined(DT_DEEPVNA)
+            "Özgür ve açık kaynak (GPL). NanoVNA-F V2 bağlantısının DeepVNA 101 için deneysel derlemesi; DipStick, DiSlord'un NanoVNA-D'si üzerine, edy555'in özgün NanoVNA'sından geliştirildi.", 18) + 8;
+#elif defined(DT_F1)
             "Özgür ve açık kaynak (GPL). Özgün NanoVNA-F için, üreticisinin yayımladığı sürücülerle (BH5HNU) deneysel derleme; DipStick, DiSlord'un NanoVNA-D'si üzerine, edy555'in özgün NanoVNA'sından geliştirildi.", 18) + 8;
 #elif defined(DT_FV3)
             "Özgür ve açık kaynak (GPL). NanoVNA-F V2 bağlantısının NanoVNA-F V3 için deneysel derlemesi; DipStick, DiSlord'un NanoVNA-D'si üzerine, edy555'in özgün NanoVNA'sından geliştirildi.", 18) + 8;
@@ -1311,6 +1489,9 @@ static void build_rx_chart(const dt_model_t *m) {
 #ifdef DT_S21
 // What a PORT 2 screen says when it cannot measure yet: the band's calibration has no THRU step
 // (need 1), or nothing calibrated covers the band (need 2)
+#if !defined(DT_V2) || !defined(DT_FV2)   // the plain V2 ports (the SAA-2N) too: as released in their 2.0, fixed at their next version
+// The H4, as released in DT-2.0. (It has the fault described below as well: its first message
+// takes three lines too. Left as released here; to be fixed in the H4's next version.)
 static void s21_need(const dt_model_t *m, int y) {
   dt_text(18, y, &dt_font_big, T->warn, DT_LEFT, m->s21_need == 1 ? "THRU adımı gerekli" : "Kalibre değil");
   int h = wrap(18, y + 34, DT_W - 36, &dt_font_body, T->para, m->s21_need == 1 ?
@@ -1318,6 +1499,38 @@ static void s21_need(const dt_model_t *m, int y) {
                "Bu bandı kapsayan kalibrasyon yok. KAL'a basın: PORT 1'de üç adım, sonra THRU adımı.", 18);
   if (m->s21_need == 1 && m->s21_cal) row(y + 34 + h + 14, 29, "EKLENECEĞİ YER", m->s21_cal, T->text);
 }
+#define S21_NEED_CHART(m, y, h)  s21_need(m, (y) + 12)
+#define S21_NEED_FILTER(m, y, h) do { highlight(y, h, T->warn); s21_need(m, (y) + 12); } while (0)
+#else
+// The card behind it is as tall as the text needs: on the F V2's screen the first message takes
+// three lines, and the third ran out of a card made for two (found on a Rev.D, 2.0 test 1). The
+// text is laid out once to learn its height, the card goes over that, and then it is drawn.
+static void s21_need(const dt_model_t *m, int top, int card_h, dt_color_t bar) {
+  int y = top + 12;
+#ifdef DT_DEEPVNA
+  if (m->s21_need == 3) {                             // (the DeepVNA) a band above where PORT 2 works
+    const char *why = "DeepVNA'da PORT 2 600 MHz'e kadar çalışır. Bunun altında bir bant seçin: HF, 2m, 70cm veya 433 MHz.";
+    int h3 = wrap(18, y + 34, DT_W - 36, &dt_font_body, T->para, why, 18);
+    if (12 + 34 + h3 + 6 > card_h) card_h = 12 + 34 + h3 + 6;
+    highlight(top, card_h, bar);
+    dt_text(18, y, &dt_font_big, T->warn, DT_LEFT, "Bu bantta olmaz");
+    wrap(18, y + 34, DT_W - 36, &dt_font_body, T->para, why, 18);
+    return;
+  }
+#endif
+  const char *msg = m->s21_need == 1 ?
+               "PORT 1 ve PORT 2 birlikte kalibre edilmedi. THRU'ya basın: iki portu bir kabloyla birleştirip bir ölçüm yapın." :
+               "Bu bandı kapsayan kalibrasyon yok. KAL'a basın: PORT 1'de üç adım, sonra THRU adımı.";
+  int h = wrap(18, y + 34, DT_W - 36, &dt_font_body, T->para, msg, 18);
+  if (12 + 34 + h + 6 > card_h) card_h = 12 + 34 + h + 6;
+  highlight(top, card_h, bar);
+  dt_text(18, y, &dt_font_big, T->warn, DT_LEFT, m->s21_need == 1 ? "THRU adımı gerekli" : "Kalibre değil");
+  wrap(18, y + 34, DT_W - 36, &dt_font_body, T->para, msg, 18);
+  if (m->s21_need == 1 && m->s21_cal) row(y + 34 + h + 14, 29, "EKLENECEĞİ YER", m->s21_cal, T->text);
+}
+#define S21_NEED_CHART(m, y, h)  s21_need(m, y, h, T->accent)
+#define S21_NEED_FILTER(m, y, h) s21_need(m, y, h, T->warn)
+#endif
 
 // A reading over 0 dB is a gain only from half a dB up: a bare cable can read +0.1 dB, and that
 // is 0.0 dB of loss, not an amplifier.
@@ -1398,7 +1611,7 @@ static void build_chart(const dt_model_t *m) {
   bool ok = m->chart_n >= 2;
 #ifdef DT_S21
   if (m->chart == DT_CHART_LOSS) {                    // the marker's loss or gain, and the least loss in the sweep
-    if (m->s21_need) { s21_need(m, y + 12); soft_keys(m); return; }
+    if (m->s21_need) { S21_NEED_CHART(m, y, h); soft_keys(m); return; }
     dt_text(18, y + 6, &dt_font_small, T->muted, DT_LEFT, "İŞARETÇİ");
     if (ok) {
       char *p = dt_fmt_fixed(b1, m->mk_f / 1e6f, m->mk_f < 100000000U ? 4 : 3);
@@ -1423,11 +1636,17 @@ static void build_chart(const dt_model_t *m) {
 #endif
   dt_text(18, y + 6, &dt_font_small, T->muted, DT_LEFT, "İŞARETÇİ");
   if (ok) {
-    char *p = dt_fmt_fixed(b1, m->mk_f / 1e6f, m->mk_f < 100000000U ? (DT_SMALL ? 3 : 4) : 3);
+    // 2.8": six digits in all ("28.850", "433.92", "1090.0"), so the frequency stays clear of the SWR
+    char *p = dt_fmt_fixed(b1, m->mk_f / 1e6f, m->mk_f < 100000000U ? (DT_SMALL ? 3 : 4)
+                                                : DT_SMALL ? (m->mk_f < 999995000U ? 2 : 1) : 3);
     cat(p, " MHz");
     dt_text(18, y + ty, &dt_font_title, T->strong, DT_LEFT, dt_strdup(b1));
     if (m->swr < 9.995f) dt_fmt_fixed(b2, m->swr, 2); else strcpy(b2, "HI");
+#ifdef DT_SWR_COLORS
+    dt_text(DT_W - 14, y + (DT_SMALL ? ty + 6 : 22), DT_SMALL ? &dt_font_big : &dt_font_title, swr_tone(m->swr, T->text, T->warn), DT_RIGHT, dt_strdup(b2));
+#else
     dt_text(DT_W - 14, y + (DT_SMALL ? ty + 6 : 22), DT_SMALL ? &dt_font_big : &dt_font_title, m->swr <= 1.5f ? T->good : m->swr <= 2 ? T->text : T->warn, DT_RIGHT, dt_strdup(b2));
+#endif
     dt_text(DT_W - 14, y + 6, &dt_font_small, T->muted, DT_RIGHT, "SWR");
     p = cat(b1, "Z ");
     p = dt_fmt_fixed(p, m->r, 1);
@@ -1445,6 +1664,15 @@ static void build_chart(const dt_model_t *m) {
       p = cat(b2, "RL "); p = dt_fmt_fixed(p, -20.0f * log10f(g), 1); cat(p, " dB");
       dt_text(DT_W - 14, y + zy, &dt_font_body, T->muted, DT_RIGHT, dt_strdup(b2));
     }
+#ifdef DT_MARK_ALL
+    {                                                  // |Z| and phase too: with SWR, R, X and the return loss, every
+      float z = sqrtf(m->r * m->r + m->x * m->x), ph = atan2f(m->x, m->r) * 57.29578f;   // reading at one frequency (#70)
+      p = cat(b1, "|Z| "); p = dt_fmt_fixed(p, z, z < 100 ? 1 : 0); p = cat(p, " " OHM "  ");
+      if (ph < 0) { p = cat(p, MINUS); ph = -ph; }
+      p = dt_fmt_fixed(p, ph, 1); cat(p, "\x82");
+      dt_text(DT_W / 2, y + 6, &dt_font_small, T->text, DT_CENTER, dt_strdup(b1));
+    }
+#endif
   } else
     dt_text(18, y + 30, &dt_font_body, T->para, DT_LEFT, "Taranıyor...");
   switch (m->chart) {
@@ -1477,7 +1705,7 @@ static void build_filter(const dt_model_t *m) {
   char b1[48], b2[48], *p;
   int y = DT_STATUS_H, h = 100;
   static const char *const kind[] = {"", "", "FİLTRE ŞEKLİ YOK", "BANT GEÇİREN", "ALÇAK GEÇİREN", "YÜKSEK GEÇİREN", "ÇENTİK"};
-  if (m->s21_need) { highlight(y, h, T->warn); s21_need(m, y + 12); soft_keys(m); return; }
+  if (m->s21_need) { S21_NEED_FILTER(m, y, h); soft_keys(m); return; }
   highlight(y, h, T->accent);
   if (m->fl_busy) {
     dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, "Ölçülüyor...");
@@ -1726,6 +1954,9 @@ static void build_cable(const dt_model_t *m) {
   const char *msg =
 #if DT_SMALL
       // 2.8": two lines fit above the keys; wrap() drops the rest
+#ifdef DT_DEEPVNA
+      m->cab_nocal == 2 ? "RF HATASI: tekrar ölçün." :
+#endif
       m->cab_nocal ? "Önce kalibre edin: Kalibrasyon > HF tüm bantlar." :
       (m->cab_flags & 0x04) ? "Uzak uç yüklü: anteni veya yükü çıkarıp yeniden ölçün." :
       alias ? "Bu tarama için çok uzun. Çok uzun hatları bölümlerle kontrol edin." :
@@ -1733,6 +1964,9 @@ static void build_cable(const dt_model_t *m) {
       shorted ? "Kısa devre gibi okunuyor. Uzak uç açıksa bu mesafede arıza arayın." :
       "Kayıp tüm kablo boyunca tek yönlüdür.";
 #else
+#ifdef DT_DEEPVNA
+      m->cab_nocal == 2 ? "RF HATASI: ölçüm başarısız. Tekrar deneyin." :
+#endif
       m->cab_nocal ? "Önce kalibrasyon gerekir: Kalibrasyon > HF tüm bantlar (kısa kablolar ve 146 MHz kaybı için VHF/UHF de)." :
       (m->cab_flags & 0x04) ? "Sinyalin çoğu uzak uçta emiliyor: anten veya yük hâlâ bağlı. Çıkarıp yeniden ölçün." :
       alias ? "Bu taramanın izleyebileceğinden uzun. Tekrar deneyin: çok uzun hatlar bölümlerle kontrol edilmeli." :
@@ -1961,6 +2195,9 @@ void dt_screen_build(const dt_model_t *m) {
     case DT_SCR_CABLE:    status_bar(m); build_cable(m); break;
     case DT_SCR_HELP:     status_bar(m); build_help(m); break;
     case DT_SCR_COAXT:    status_bar(m); build_coaxt(m); break;
+#if defined(DT_FV2) && !defined(DT_FV3) && !defined(DT_F1) && (!defined(DT_DEEPVNA) || defined(DT_FV2_USB))
+    case DT_SCR_PC:       status_bar(m); build_pc(m); break;
+#endif
 #ifdef DT_S21
     case DT_SCR_FILTER:   status_bar(m); build_filter(m); break;
 #endif

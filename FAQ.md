@@ -4,6 +4,7 @@ The questions that come up most in the YouTube comments and in Issues. The
 manuals go deeper: [H4](doc/DipStick-User-Manual.pdf),
 [2.8" H (Lite)](doc/DipStick-Lite-User-Manual.pdf),
 [NanoVNA-F V2](doc/DipStick-FV2-User-Manual.pdf).
+The book, [DipStick for Dipsticks](https://hamradiodude.com/documents/dipstick-for-dipsticks.pdf), is a free PDF for the H4.
 
 ## Which NanoVNA do I need?
 
@@ -15,7 +16,7 @@ manuals go deeper: [H4](doc/DipStick-User-Manual.pdf),
 | SYSJOINT **NanoVNA-F V2**, Rev.C board | Its own file (`NanoVNA-FV2-RevC_DipStick-Vx.y.bin`) | Experimental; tested on one unit |
 | SYSJOINT **NanoVNA-F V3** | `NanoVNA-FV3_DipStick-Vx.y.bin` | Experimental; has run on two owners' units. For owners willing to test: [read this first](NANOVNA_F_V2/README.md#nanovna-f-v3-experimental-build) |
 | Original **NanoVNA-F** / **DeepVNA 101** (BH5HNU / Deepelec), hardware 2.2, 2.3, 3.1, 3.2 (not 3.1 units with bootloader v2.0.1) | `NanoVNA-F_DipStick-Vx.y.bin` | Experimental; ran on six owners' units. [Read this first](NANOVNA_F/README.md) |
-| **NanoVNA V2_2**, such as the Zeenko **SAA-2N** | [ukbodypilot's port](https://github.com/ukbodypilot/NanoVNA-V2-DipStick) | Unofficial; report its bugs there |
+| **NanoVNA V2_2** with the 4" screen, such as the Zeenko **SAA-2N** | `NanoVNA-V2_2-4inch_DipStick-Vx.y.bin` | [ukbodypilot's port](https://github.com/ukbodypilot/NanoVNA-V2-DipStick), released here as 2.0. One owner's unit has run it |
 
 The files are on the [Releases](../../releases) page. The H4 file gives an H a
 blank screen and the other way round, so check the name before you flash.
@@ -61,10 +62,26 @@ where the source is.
 ## Can flashing brick my NanoVNA?
 
 On the H4 and the H, no. The update (DFU) mode is built into the chip and
-cannot be erased, so a flash that goes wrong can always be redone: hold the
-jog button in while switching on, and flash again. Make a backup first; the
-install steps show how. Never change the **Option bytes** in
-STM32CubeProgrammer.
+cannot be erased. But on the 2.8" H, an install that stops partway can make the
+way back harder: there, holding the jog button in while switching on is read by
+the firmware, so it only works while a complete firmware is on the unit. (The
+H4's firmware does not read the jog at switch-on, so update mode there does not
+depend on it.)
+
+**On the H, if an install stops partway, do not switch the unit off.** It is
+still in update mode. Unplug the USB cable, plug it back in (through a USB hub if you
+have one), and run the install again. This advice comes from reading the
+firmware and from an owner's report
+([discussion 394](../../discussions/394)); it has not been tried on a unit yet.
+
+If the unit has been switched off and the jog no longer brings up update mode,
+it is still not lost. On the 2.8" H, joining the two small BOOT0 and VDD pads
+on the board while switching on brings update mode back, and a full install
+makes the jog work again. That means opening the case, at your own risk, so
+please ask on GitHub first.
+
+Make a backup first; the install steps show how. Never change the **Option
+bytes** in STM32CubeProgrammer.
 
 On the F V2, DipStick goes in through the unit's own update drive, which stays
 in place, and you go back to the stock firmware the same way.
@@ -102,9 +119,21 @@ to update mode: install the `.dfu` again. The 2.8" H and the F V2 still use a
 ## How do I go back to the stock firmware?
 
 Flash the backup you made before installing, the same way you flashed
-DipStick. No backup? On the H4 or H, use the file for your model from
-[NanoVNA-D releases](https://github.com/DiSlord/NanoVNA-D/releases). For the
-F V2, see [its README](NANOVNA_F_V2/README.md).
+DipStick. That is the surest way back: it is the exact firmware your unit
+came with.
+
+No backup? This is where the factory firmware for each unit comes from:
+
+| Unit | Where to get it | Good to know |
+| --- | --- | --- |
+| NanoVNA-H4 and the 2.8" NanoVNA-H | [hugen79's releases](https://github.com/hugen79/NanoVNA-H/releases). hugen79 designed these units, and these are the maker's own builds | One file per generator chip: SI, MS or ZK. The label on the back of the unit tells you which: see [the Generator chip answer](#what-is-the-generator-chip-setting-and-which-one-do-i-pick) |
+| The same two units, straight from the code DipStick is built on | [NanoVNA-D releases](https://github.com/DiSlord/NanoVNA-D/releases) by DiSlord | One file per model. The generator chip is a setting: MODE under EXPERT SETTINGS |
+| NanoVNA-F V2 and F V3 | SYSJOINT's website, [sysjoint.com](https://www.sysjoint.com/), under Download Center. The page is in Chinese | Read [the F V2 README](NANOVNA_F_V2/README.md) first. Keep the version your unit shipped with: a newer unit may not run an older file |
+| Original NanoVNA-F and DeepVNA 101 | See [its README](NANOVNA_F/README.md) | It has you try a stock update before you install |
+| Any other model | Its release notes or its port's own README | |
+
+These are other people's sites and files. They are not kept or tested here,
+and the versions on them change.
 
 ## Will I lose my calibrations when I install or update?
 
@@ -139,8 +168,8 @@ calibrate This band only with the range on screen.
 The H4's band list itself stays as it is. 4m is a custom range of 70 to 72 MHz
 (or your country's edges), and 970 to 1100 MHz covers ADS-B 978 and 1090.
 DT-1.17 and earlier do not have the Custom range. On the 2.8" H it comes with
-Lite 0.18, which is still in testing. The F V2 has ADS-B 978 and 1090 as bands
-and no custom range yet.
+Lite 0.18. The F V2 has ADS-B 978 and 1090 as bands,
+and the Custom range from DipStick 2.0.
 
 
 ## It says NO CAL or NOT CALIBRATED HERE, and the number is gray
@@ -183,17 +212,44 @@ there. On a work or school computer, policy can block drivers like this
 altogether; then use another computer. Linux, a Mac or a Raspberry Pi need no
 driver at all.
 
+## Microsoft Defender or my antivirus flags the Windows kit
+
+Some antivirus tools flag a kit's zip, or remove `dfu-util.exe` from the folder.
+One owner saw Microsoft Defender block the Lite 0.18 kit as
+`Trojan:Script/Wacatac.H!ml` ([#404](../../issues/404)). As far as we can tell
+that is a false alarm: batch scripts next to a USB tool are the kind of thing
+such tools guess wrong on. You should not take our word for it, so here is how
+to check for yourself.
+
+- **What is in a kit.** `install.bat` and `restore.bat` are plain batch scripts
+  you can read in any text editor. They use no PowerShell and download nothing.
+  The firmware files and the text files are the same ones on the release page.
+- **The two program files are not ours.** `dfu-util.exe` and `libusb-1.0.dll`
+  are the unchanged files from the official dfu-util 0.11 Windows release:
+  - `dfu-util.exe`: SHA-256 `4c3242657d492bff4220ce412dbf55de1564bc3cb1508f0bb2ffd4decb47ffb7`
+  - `libusb-1.0.dll`: SHA-256 `3c3c1f47c8040d841a940218874bcf88a47e24f58a115a6baff0869d2532fb8e`
+- **Each release page lists the SHA-256 of its zip.** In a Windows Terminal,
+  `certutil -hashfile DipStick-Lite-0.18-Windows-kit.zip SHA256` prints the
+  checksum of your download to compare.
+
+If you would rather not use a kit at all, you do not need one. The
+[browser installer](https://nanovna-dipstick.com) for the 2.8" H needs no
+download, and the install guides have the steps with dfu-util from its own
+site.
+
 ## The Windows kit sits at "Don't unplug the H" and never finishes
 
 An install usually takes well under a minute. If the kit is still on "Don't
 unplug the H" after a few minutes, the write has stopped partway. (The H4 kit
 from DT-2.0 on does not wait for ever: it ends the step after a few minutes
-and says what to do, which is the same as below.) The unit is
-not damaged: its update mode is built into the chip, so an install that did not
-finish can always be done again.
+and says what to do.) The unit is not damaged: its update mode is built into
+the chip. But the jog only brings update mode up while a complete firmware is
+on the unit, so **do not switch the unit off now**, whatever the kit's own
+message says. It is still in update mode.
 
-1. Unplug the unit, put it back in update mode, and run `install.bat` again
-   from the unzipped folder, with a short cable you know carries data.
+1. Leave the unit switched on. Unplug the USB cable, plug it back in with a
+   short cable you know carries data, and run `install.bat` again from the
+   unzipped folder.
 2. If it stops again, plug the unit in through a USB hub. On some newer
    computers the unit is found, but the transfer then stops partway. ST, which
    makes the unit's processor, lists this as a known problem with the
@@ -204,10 +260,32 @@ finish can always be done again.
    of the DipStick team and still in beta. It backs up the unit first, then
    installs the same release files. It runs in Chrome or Edge and needs the
    same driver as the kit.
+
+Already switched it off, and the jog no longer brings up update mode? See
+[Can flashing brick my NanoVNA?](#can-flashing-brick-my-nanovna) above.
 4. The [web installer by VU22DX](https://ds.vu22dx.com/) works too. It is not
    part of this project, but it installs the same release files. It retries a
    step the unit misses, and it has installed DipStick where the kit stalled
    ([issue #293](../../issues/293)).
+
+## The install on my 2.8" NanoVNA-H takes hours and looks stuck at "erasing"
+
+**Plug the unit in through a plain USB 2 hub and start the install again.** On
+one owner's 3.7_ZK board the same install went from many hours to a little over
+a minute that way, on the same laptop and with the same cable
+([issue #351](../../issues/351)). A small read that took over five minutes on
+the laptop's USB-C port took under a second through the hub. A USB-A port with
+an A-to-C cable is worth trying too.
+
+So far this points at some USB-C ports and the loader built into the processor,
+not at the unit or at DipStick: it was slow from the first erase, before DipStick
+had ever run. Two owners of 3.7_ZK boards reported the slow install
+([issue #351](../../issues/351), [issue #352](../../issues/352)), with the
+Windows kit, the browser installer and dfu-util typed by hand alike. One has
+confirmed the hub so far, so a report from your unit still helps.
+
+If a slow install is already running, it is not hung. Stopping it partway leaves
+the unit without firmware until an install runs to the end.
 
 ## What is the Generator chip setting, and which one do I pick?
 
@@ -220,6 +298,7 @@ which to pick:
 |---|---|
 | 4.3_MS, 4.4_MS, 3.6_MS | MS5351 |
 | 4.4_ZK | SWC5351 |
+| 3.7_ZK (2.8" NanoVNA-H) | SWC5351, reported working by one owner ([issue #351](../../issues/351)) |
 | No suffix (older units) | Si5351 |
 
 If you change it, calibrate again. On the one H4 tested (4.3_MS), all three
@@ -236,6 +315,28 @@ holds on all three ranges; before that, the 800 to 1000 MHz range could miss it.
 
 Screw each part fully home before you measure. A part that is only resting on
 the connector reads like an open, and that looks like a wrong part.
+
+## Calibration says "OPEN and SHORT match", or my SHORT reads like an open
+
+The unit cannot tell the open from the short, so it warns you instead of
+quietly saving a bad calibration. Pressing IGNORE keeps it anyway, and the
+readings will then be wrong. Check these, easiest first:
+
+1. **Each part is screwed fully home**, and it is the right part.
+2. **The PORT 1 connector is worn.** SMA sockets wear with use, and a center
+   socket that no longer grips means the part you screw on is not really
+   connected. Fit the standards through a short SMA cable or an adapter and
+   calibrate again. One H4 that failed every calibration passed all of them
+   this way, on the unmodified firmware
+   ([issue 317](https://github.com/HamRadioDude/NanoVNA-DipStick/issues/317)).
+   Leaving an adapter on PORT 1 as a "connector saver" protects the socket.
+3. **The Generator chip setting is wrong** (see the entry above). That gives
+   bad readings above 300 MHz.
+
+If it still fails, try the stock firmware on the same unit. If the stock
+firmware also cannot calibrate, or its readings for open, short and load look
+alike, the fault is in the unit and not in DipStick. Open an issue with your
+model and hardware version either way.
 
 ## Antenna Check says "NO DIP" (or "dummy load") on my antenna
 
@@ -361,7 +462,11 @@ page say which build was last tested on a real unit. If you try one, a short
 
 ## Where are the 3D printed stands from the video?
 
-Coming. They will be posted when they are ready.
+They are in the [`stands`](stands) folder (STL and STEP), and on Printables with
+the full description and parts list:
+[NanoVNA-H4 stand](https://www.printables.com/model/1976894-dipstick-bench-stand-for-nanovna-h4-with-n-and-so)
+and
+[2.8" NanoVNA-H stand](https://www.printables.com/model/1976898-dipstick-lite-bench-stand-for-28-nanovna-h-with-n).
 
 ## Someone posted a command that is supposed to fix my problem. Should I run it?
 
