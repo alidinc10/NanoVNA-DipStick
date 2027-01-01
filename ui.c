@@ -582,7 +582,7 @@ static void getTouchPoint(uint16_t x, uint16_t y, const char *name, int16_t *dat
   lcd_set_colors(LCD_FG_COLOR, LCD_BG_COLOR);
   lcd_clear_screen();
   lcd_blitBitmap(x, y, TOUCH_MARK_W, TOUCH_MARK_H, (const uint8_t*)touch_bitmap);
-  lcd_printf((LCD_WIDTH-FONT_STR_WIDTH(18))/2, (LCD_HEIGHT-FONT_GET_HEIGHT)/2, "TOUCH %s *", name);
+  lcd_printf((LCD_WIDTH-FONT_STR_WIDTH(15))/2, (LCD_HEIGHT-FONT_GET_HEIGHT)/2, "DOKUN %s *", name);
   // Wait release, and fill data
   touch_wait_release();
   data[0] = last_touch_x;
@@ -599,8 +599,8 @@ void ui_touch_cal_exec(void) {
   if (VNA_MODE(VNA_MODE_FLIP_DISPLAY)) {p1 = 2, p2 = 0;}
 #endif
   UI_LANDSCAPE(true);
-  getTouchPoint(x1, y1, "UPPER LEFT", &config._touch_cal[p1]);
-  getTouchPoint(x2, y2, "LOWER RIGHT", &config._touch_cal[p2]);
+  getTouchPoint(x1, y1, "SOL ÜST", &config._touch_cal[p1]);
+  getTouchPoint(x2, y2, "SAĞ ALT", &config._touch_cal[p2]);
   UI_LANDSCAPE(false);
 }
 
@@ -633,7 +633,7 @@ void ui_touch_draw_test(void) {
   UI_LANDSCAPE(true);
   lcd_set_colors(LCD_FG_COLOR, LCD_BG_COLOR);
   lcd_clear_screen();
-  lcd_drawstring(OFFSETX, LCD_HEIGHT - FONT_GET_HEIGHT, "TOUCH TEST: DRAG PANEL, PRESS BUTTON TO FINISH");
+  lcd_drawstring(OFFSETX, LCD_HEIGHT - FONT_GET_HEIGHT, "DOKUNMA TESTİ: PANELİ KAYDIR, TUŞLA BİTİR");
 
   while (1) {
     if (btn_check() & EVT_BUTTON_SINGLE_CLICK) break;
@@ -753,8 +753,8 @@ void ui_enter_dfu(void) {
   // leave a last message 
   UI_LANDSCAPE(true);
   lcd_clear_screen();
-  lcd_drawstring(x, y, "DFU: Device Firmware Update Mode\n"
-                       "To exit DFU mode, please reset device yourself.");
+  lcd_drawstring(x, y, "DFU: Cihaz Yazılım Güncelleme Modu\n"
+                       "DFU modundan çıkmak için cihazı kendiniz sıfırlayın.");
   boardDFUEnter();
 }
 #endif
@@ -790,14 +790,14 @@ void dt_partb_check(void) {
   touch_stop_watchdog();
   lcd_set_colors(LCD_FG_COLOR, LCD_BG_COLOR);
   lcd_clear_screen();                                    // still the landscape screen: DipStick has not started
-  lcd_drawstring(5, 20, "DipStick: the firmware on this unit is incomplete.\n"
-                        "Its second part is missing or from another version.\n"
+  lcd_drawstring(5, 20, "DipStick: bu cihazdaki yazılım eksik.\n"
+                        "İkinci parçası eksik veya başka bir sürümden.\n"
                         "\n"
-                        "Install the .dfu or .hex file again (not a .bin).\n"
+                        ".dfu veya .hex dosyasını yeniden yükleyin (.bin değil).\n"
                         "\n"
-                        "In 10 seconds this unit goes to update mode (DFU), and\n"
-                        "the screen goes dark. If the computer does not see it:\n"
-                        "switch off, hold the jog in, switch on.");
+                        "Bu cihaz 10 saniye içinde güncelleme moduna (DFU) girer ve\n"
+                        "ekran kararır. Bilgisayar görmezse:\n"
+                        "kapatın, kadranı basılı tutup açın.");
   // Once the jump to update mode works the screen goes dark at once: without this wait the
   // message is gone before it has finished drawing (seen on a 4.4_ZK H4).
   chThdSleepMilliseconds(10000);

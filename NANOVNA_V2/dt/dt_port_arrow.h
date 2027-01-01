@@ -7,11 +7,11 @@
  * Defines port_arrow() and DT_PORT1_HINT, drawn in the band above y = 92.
  * GPL v3 or later.
  */
-#define DT_PORT1_HINT "Screw the OPEN onto PORT 1, the lower connector on the right side. Finger-tight is enough."
+#define DT_PORT1_HINT "OPEN'ı PORT 1'e vidalayın: sağ taraftaki alt konektör. Parmak sıkılığı yeterli."
 static void port_arrow(void) {
   dt_text(18, 22, &dt_font_big, T->accent_text, DT_LEFT, "PORT 1");
-  dt_text(18, 50, &dt_font_small, T->muted, DT_LEFT, "S11 " MDOT " lower port, right side");
-  dt_text(18, 66, &dt_font_small, T->muted, DT_LEFT, "PORT 2 (upper) is not used");
+  dt_text(18, 50, &dt_font_small, T->muted, DT_LEFT, "S11 " MDOT " alt port, sağ taraf");
+  dt_text(18, 66, &dt_font_small, T->muted, DT_LEFT, "PORT 2 (üst) kullanılmıyor");
   // the unit, upright, with its screen
   dt_frame(232, 6, 44, 80, 2, T->border);
   dt_rect(238, 12, 32, 52, T->panel);

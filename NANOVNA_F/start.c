@@ -126,24 +126,24 @@ static void draw(int stage, const char *what) {
   fill(0, 0, LCD_W, LCD_H, bg[stage]);
   fill(0, 0, LCD_W, 6, C_ACCENT); fill(0, LCD_H - 6, LCD_W, 6, C_ACCENT);
   fill(0, 0, 6, LCD_H, C_ACCENT); fill(LCD_W - 6, 0, 6, LCD_H, C_ACCENT);
-  text(LCD_W / 2, 60, &dt_font_big, C_ACCENT, bg[stage], 1, "DipStick for the NanoVNA-F");
-  text(LCD_W / 2, 100, &dt_font_body, C_TEXT, bg[stage], 1, "Start test " F_START_VERSION);
-  b[0] = 'S'; b[1] = 'T'; b[2] = 'A'; b[3] = 'G'; b[4] = 'E'; b[5] = ' '; b[6] = (char)('0' + stage); b[7] = 0;
+  text(LCD_W / 2, 60, &dt_font_big, C_ACCENT, bg[stage], 1, "NanoVNA-F için DipStick");
+  text(LCD_W / 2, 100, &dt_font_body, C_TEXT, bg[stage], 1, "Başlama testi " F_START_VERSION);
+  memcpy(b, "AŞAMA ", 7); b[7] = (char)('0' + stage); b[8] = 0;
   text(LCD_W / 2, 230, &dt_font_big, C_TEXT, bg[stage], 1, b);
   text(LCD_W / 2, 290, &dt_font_small, C_TEXT, bg[stage], 1, what);
-  p = b; memcpy(p, "ID AT START ", 12); p += 12;
+  p = b; memcpy(p, "BAŞTA ID ", 10); p += 10;
   p = fmt_hex(p, id_first[0], 2); *p++ = ' '; p = fmt_hex(p, id_first[1], 2); *p++ = ' '; fmt_hex(p, id_first[2], 2);
   text(LCD_W / 2, 380, &dt_font_body, C_TEXT, bg[stage], 1, b);
   if (stage == 3) {
-    p = b; memcpy(p, "ID AFTER RESET ", 15); p += 15;
+    p = b; memcpy(p, "SIFIRLAMA SONRASI ", 18); p += 18;
     p = fmt_hex(p, id_reset[0], 2); *p++ = ' '; p = fmt_hex(p, id_reset[1], 2); *p++ = ' '; fmt_hex(p, id_reset[2], 2);
     text(LCD_W / 2, 416, &dt_font_body, C_TEXT, bg[stage], 1, b);
   }
-  text(LCD_W / 2, 520, &dt_font_small, C_TEXT, bg[stage], 1, "Please post in issue 52: how many beeps you heard,");
-  text(LCD_W / 2, 546, &dt_font_small, C_TEXT, bg[stage], 1, "and a photo of each stage you can see.");
-  text(LCD_W / 2, 620, &dt_font_small, C_MUTED, bg[stage], 1, "Nothing was written to the unit. To go back:");
-  text(LCD_W / 2, 644, &dt_font_small, C_MUTED, bg[stage], 1, "hold the middle key while switching on and copy");
-  text(LCD_W / 2, 668, &dt_font_small, C_MUTED, bg[stage], 1, "the stock update.bin and update.all to the drive.");
+  text(LCD_W / 2, 520, &dt_font_small, C_TEXT, bg[stage], 1, "52 numaralı konuya yazın: kaç bip duydunuz,");
+  text(LCD_W / 2, 546, &dt_font_small, C_TEXT, bg[stage], 1, "ve görebildiğiniz her aşamanın fotoğrafını koyun.");
+  text(LCD_W / 2, 620, &dt_font_small, C_MUTED, bg[stage], 1, "Cihaza hiçbir şey yazılmadı. Geri dönmek için:");
+  text(LCD_W / 2, 644, &dt_font_small, C_MUTED, bg[stage], 1, "açarken orta tuşa basılı tutun ve stok");
+  text(LCD_W / 2, 668, &dt_font_small, C_MUTED, bg[stage], 1, "update.bin ve update.all'u sürücüye kopyalayın.");
 }
 
 static void wait_blink(int seconds) {                 /* the light blinks slowly: the test is running */
@@ -167,7 +167,7 @@ int main(void) {
   read_id(id_first);
   lcd_init();
   beeps(1);
-  draw(1, "The screen as DipStick V0.1 uses it");
+  draw(1, "Ekranı DipStick V0.1 gibi kullanır");
   wait_blink(10);
 
   /* Stage 2: backlight full on, wake the panel */
@@ -175,7 +175,7 @@ int main(void) {
   LCD_CMD = 0x1100; delay_ms(120);
   LCD_CMD = 0x2900; delay_ms(50);
   beeps(2);
-  draw(2, "Backlight forced on, panel woken");
+  draw(2, "Arka ışık açık, panel uyandı");
   wait_blink(10);
 
   /* Stage 3: reset the panel and set it up from scratch, as the public source does */
@@ -190,7 +190,7 @@ int main(void) {
   LCD_CMD = 0x3A00; LCD_DAT = 0x55;
   delay_ms(10);
   beeps(3);
-  draw(3, "Panel reset and set up from scratch");
+  draw(3, "Panel sıfırlandı, baştan kuruldu");
 
   for (;;) wait_blink(1);
 }

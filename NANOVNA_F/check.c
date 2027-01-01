@@ -61,17 +61,18 @@ static void row(const char *label, const char *value, uint16_t colour) {
   text(LCD_W - 16, row_y, &dt_font_body, colour, C_BG, 2, value);   /* the bold body font has no lower case */
   row_y += LINE;
 }
-static const char *found(int yes) { return yes ? "answers" : "no answer"; }
+static const char *found(int yes) { return yes ? "yanıt verdi" : "yanıt yok"; }
+static char *add(char *p, const char *s) { while ((*p = *s++)) p++; return p; }
 
 __attribute__((noreturn)) void fault_show(const uint32_t *frame) {
-  char b[40] = "at ", *p = b + 3;
+  char b[40] = "adres ", *p = b + 6;
   if ((uint32_t)frame >= 0x20000000u && (uint32_t)frame <= 0x20007FE0u) p = fmt_hex(p, frame[6], 8);
-  memcpy(p, "  cause ", 8);
-  fmt_hex(p + 8, REG(0xE000ED28), 8);
+  memcpy(p, " neden ", 7);
+  fmt_hex(p + 7, REG(0xE000ED28), 8);
   fill(0, 0, LCD_W, LCD_H, C_BG);
-  text(LCD_W / 2, 320, &dt_font_big, C_BAD, C_BG, 1, "The check stopped");
+  text(LCD_W / 2, 320, &dt_font_big, C_BAD, C_BG, 1, "Kontrol durdu");
   text(LCD_W / 2, 370, &dt_font_body, C_TEXT, C_BG, 1, b);
-  text(LCD_W / 2, 420, &dt_font_body, C_MUTED, C_BG, 1, "Please post a photo of this screen.");
+  text(LCD_W / 2, 420, &dt_font_body, C_MUTED, C_BG, 1, "Lütfen bu ekranın fotoğrafını paylaşın.");
   for (;;) delay_ms(100);
 }
 
@@ -110,30 +111,30 @@ int main(void) {
   fill(2, LCD_H - 30, 28, 28, RGB(0, 0, 255));                /* bottom left: blue */
   fill(LCD_W - 30, LCD_H - 30, 28, 28, RGB(255, 255, 255));   /* bottom right: white */
 
-  text(LCD_W / 2, 44, &dt_font_big, C_ACCENT, C_BG, 1, "DipStick for the NanoVNA-F");
-  text(LCD_W / 2, 84, &dt_font_body, C_TEXT, C_BG, 1, "Hardware check " F_CHECK_VERSION ": it does not measure");
-  text(LCD_W / 2, 112, &dt_font_small, C_MUTED, C_BG, 1, "Corners: red top left, green top right,");
-  text(LCD_W / 2, 134, &dt_font_small, C_MUTED, C_BG, 1, "blue bottom left, white bottom right");
+  text(LCD_W / 2, 44, &dt_font_big, C_ACCENT, C_BG, 1, "NanoVNA-F için DipStick");
+  text(LCD_W / 2, 84, &dt_font_body, C_TEXT, C_BG, 1, "Donanım kontrolü " F_CHECK_VERSION ": ölçüm yapmaz");
+  text(LCD_W / 2, 112, &dt_font_small, C_MUTED, C_BG, 1, "Köşeler: sol üst kırmızı, sağ üst yeşil,");
+  text(LCD_W / 2, 134, &dt_font_small, C_MUTED, C_BG, 1, "sol alt mavi, sağ alt beyaz");
 
   row_y = 176;
-  row("Clock crystal", xtal ? "running" : "NOT running", xtal ? C_GOOD : C_BAD);
+  row("Saat kristali", xtal ? "çalışıyor" : "ÇALIŞMIYOR", xtal ? C_GOOD : C_BAD);
   p = fmt_hex(b, SCB_CPUID, 8); *p++ = ' '; *p++ = ' '; p = fmt_int(p, FLASH_KB); memcpy(p, " KB", 4);
-  row("Processor / flash", b, C_TEXT);
+  row("İşlemci / flash", b, C_TEXT);
   fmt_hex(b, cfgr_boot, 8);
-  row("Clock plan at start", b, C_TEXT);
+  row("Başlangıç saat planı", b, C_TEXT);
   p = fmt_hex(b, lcd_id[0], 2); *p++ = ' '; p = fmt_hex(p, lcd_id[1], 2); *p++ = ' '; fmt_hex(p, lcd_id[2], 2);
-  row("Screen ID", b, C_TEXT);
-  row("Chip bus", !bus_ok ? "stuck low" : ghost ? "unreliable" : "idle, good", bus_ok && !ghost ? C_GOOD : C_BAD);
-  row("Signal source (60)", found(si), si ? C_GOOD : C_BAD);
-  row("Receiver chip (18)", found(aic), aic ? C_GOOD : C_BAD);
-  row("Finger touch chip (38)", found(ctp), C_TEXT);
+  row("Ekran ID", b, C_TEXT);
+  row("Çip veri yolu", !bus_ok ? "düşükte takılı" : ghost ? "güvenilmez" : "boşta, iyi", bus_ok && !ghost ? C_GOOD : C_BAD);
+  row("Sinyal kaynağı (60)", found(si), si ? C_GOOD : C_BAD);
+  row("Alıcı çipi (18)", found(aic), aic ? C_GOOD : C_BAD);
+  row("Dokunma çipi (38)", found(ctp), C_TEXT);
   int live_y = row_y;
 
-  text(LCD_W / 2, LCD_H - 150, &dt_font_small, C_MUTED, C_BG, 1, "Press each key and touch the screen in a few");
-  text(LCD_W / 2, LCD_H - 128, &dt_font_small, C_MUTED, C_BG, 1, "places, then post a photo in issue 52.");
-  text(LCD_W / 2, LCD_H - 96, &dt_font_small, C_MUTED, C_BG, 1, "Nothing was written to the unit. To go back:");
-  text(LCD_W / 2, LCD_H - 74, &dt_font_small, C_MUTED, C_BG, 1, "hold the middle key while switching on and copy");
-  text(LCD_W / 2, LCD_H - 52, &dt_font_small, C_MUTED, C_BG, 1, "the stock update.bin and update.all to the drive.");
+  text(LCD_W / 2, LCD_H - 150, &dt_font_small, C_MUTED, C_BG, 1, "Her tuşa basın ve ekrana birkaç yere");
+  text(LCD_W / 2, LCD_H - 128, &dt_font_small, C_MUTED, C_BG, 1, "dokunun, fotoğrafı 52 numaralı konuya koyun.");
+  text(LCD_W / 2, LCD_H - 96, &dt_font_small, C_MUTED, C_BG, 1, "Cihaza hiçbir şey yazılmadı. Geri dönmek için:");
+  text(LCD_W / 2, LCD_H - 74, &dt_font_small, C_MUTED, C_BG, 1, "açarken orta tuşa basılı tutun ve stok");
+  text(LCD_W / 2, LCD_H - 52, &dt_font_small, C_MUTED, C_BG, 1, "update.bin ve update.all'u sürücüye kopyalayın.");
 
   int seen = 0, touches = 0, was = 0, lx = 0, ly = 0, pen_low_seen = 0;
   for (;;) {
@@ -147,28 +148,28 @@ int main(void) {
 
     row_y = live_y;
     p = b;
-    memcpy(p, k & BTN_LEFT ? "LEFT " : "left ", 5); p += 5;
-    memcpy(p, k & BTN_MID ? "MID " : "mid ", 4); p += 4;
-    memcpy(p, k & BTN_RIGHT ? "RIGHT" : "right", 6);
-    row("Keys held now", b, k ? C_ACCENT : C_TEXT);
+    p = add(p, k & BTN_LEFT ? "SOL" : "sol"); p = add(p, " ");
+    p = add(p, k & BTN_MID ? "ORTA" : "orta"); p = add(p, " ");
+    p = add(p, k & BTN_RIGHT ? "SAĞ" : "sağ");
+    row("Basılı tuşlar", b, k ? C_ACCENT : C_TEXT);
     p = b;
-    memcpy(p, seen & BTN_LEFT ? "L " : "- ", 2); p += 2;
-    memcpy(p, seen & BTN_MID ? "M " : "- ", 2); p += 2;
-    memcpy(p, seen & BTN_RIGHT ? "R" : "-", 2);
-    row("Keys seen so far", b, seen == 7 ? C_GOOD : C_TEXT);
+    p = add(p, seen & BTN_LEFT ? "SOL " : "- ");
+    p = add(p, seen & BTN_MID ? "ORTA " : "- ");
+    p = add(p, seen & BTN_RIGHT ? "SAĞ" : "-");
+    row("Görülen tuşlar", b, seen == 7 ? C_GOOD : C_TEXT);
     if (t) { p = fmt_int(b, x); *p++ = ' '; *p++ = ','; *p++ = ' '; fmt_int(p, y); }
-    else memcpy(b, "not pressed", 12);
-    row("Pressure touch now", b, t ? C_ACCENT : C_TEXT);
-    p = fmt_int(b, touches); memcpy(p, " touches, last ", 15); p += 15;
+    else add(b, "basılmadı");
+    row("Şu an basınçlı dokunma", b, t ? C_ACCENT : C_TEXT);
+    p = fmt_int(b, touches); p = add(p, " dokunma, son ");
     p = fmt_int(p, lx); *p++ = ','; fmt_int(p, ly);
-    row("Pressure touch so far", b, touches ? C_GOOD : C_TEXT);
-    memcpy(b, pen ? "high" : "LOW ", 5);
-    memcpy(b + 4, pen_low_seen ? "  (went low)" : "  (never low)", 14);
-    row("Pen line", b, C_TEXT);
+    row("Dokunma sayısı", b, touches ? C_GOOD : C_TEXT);
+    p = add(b, pen ? "yüksek" : "DÜŞÜK");
+    add(p, pen_low_seen ? "  (düştü)" : "  (hiç düşmedi)");
+    row("Kalem hattı", b, C_TEXT);
     p = fmt_int(b, bat_pin_mv()); memcpy(p, " mV", 4);
-    row("Battery pin", b, C_TEXT);
+    row("Pil pini", b, C_TEXT);
     p = fmt_int(b, (int32_t)(now_ms() / 1000u)); memcpy(p, " s", 3);
-    row("Running for", b, C_TEXT);
+    row("Çalışma süresi", b, C_TEXT);
     delay_ms(120);
   }
 }

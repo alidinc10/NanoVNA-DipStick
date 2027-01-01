@@ -334,7 +334,7 @@ static void cross_screen(int cx, int cy, const char *msg) {
 	// 2.8": centre the longer line (26 5x7 glyphs); the 4" keeps upstream's x = 130
 	const int tx = LCD_WIDTH >= 480 ? 130 : (LCD_WIDTH - 26 * 5) / 2;
 	ili9341_drawstring(msg, tx, LCD_HEIGHT / 2 - 10);
-	ili9341_drawstring("Press the jog in to cancel", tx, LCD_HEIGHT / 2 + 10);
+	ili9341_drawstring("İptal için kadrana basın", tx, LCD_HEIGHT / 2 + 10);
 }
 // counts over span pixels -> counts per 16 pixels, rounded
 static int touch_scale(int d, int span) { return (d * 16 + (d < 0 ? -span : span) / 2) / span; }
@@ -342,14 +342,14 @@ static int iabs(int v) { return v < 0 ? -v : v; }
 static void touch_cal_run(void) {
 	const int L = TOUCH_INSET, R = LCD_WIDTH - TOUCH_INSET, T = TOUCH_INSET, B = LCD_HEIGHT - TOUCH_INSET;
 	touch_pt a, b, c;                                       // upper left, upper right, lower right
-	const char *msg = "Touch the cross, 1 of 3";
+	const char *msg = "Artıya dokunun, 3'te 1";
 	evq_r = evq_w;
 	for (;;) {
 		cross_screen(L, T, msg);
 		if (!wait_touch_raw(&a)) return;
-		cross_screen(R, T, "Touch the cross, 2 of 3");
+		cross_screen(R, T, "Artıya dokunun, 3'te 2");
 		if (!wait_touch_raw(&b)) return;
-		cross_screen(R, B, "Touch the cross, 3 of 3");
+		cross_screen(R, B, "Artıya dokunun, 3'te 3");
 		if (!wait_touch_raw(&c)) return;
 		bool swap = iabs(b.y - a.y) > iabs(b.x - a.x);      // along the top edge only X may change
 		if (swap) for (touch_pt *p : { &a, &b, &c }) { int t = p->x; p->x = p->y; p->y = t; }
@@ -357,7 +357,7 @@ static void touch_cal_run(void) {
 		int w = x2 - x1, h = y2 - y1;
 		// expect about 1500 and 1350 counts: refuse crosses that were missed
 		if (iabs(w) < 600 || iabs(h) < 600 || iabs(b.x - c.x) > iabs(w) / 5 || iabs(a.y - b.y) > iabs(h) / 5) {
-			msg = "Not clear, again: 1 of 3";
+			msg = "Net değil, tekrar: 3'te 1";
 			continue;
 		}
 		if (config.ui_options & UI_OPTIONS_FLIP) { w = -w; h = -h; }     // stored for the unflipped picture, as the V2 does
@@ -404,15 +404,16 @@ void ui_enter_dfu(void) {
 	ili9341_fill(0, 0, LCD_HEIGHT, LCD_WIDTH, RGB565(0, 0, 0));   // portrait
 	ili9341_set_background(RGB565(0, 0, 0));
 	ili9341_set_foreground(RGB565(255, 212, 0));            // DipStick yellow
-	ili9341_drawstring_size("FIRMWARE", 16, 40, 3);
-	ili9341_drawstring_size("UPDATE", 16, 78, 3);
+	ili9341_drawstring_size("YAZILIM", 16, 40, 3);
+	ili9341_drawstring_size("YÜKLEME", 16, 78, 3);
 	ili9341_set_foreground(0xffff);
-	ili9341_drawstring_size("Bootloader ready.", 16, 130, 2);
-	ili9341_drawstring_size("Connect USB and run", 16, 170, 2);
-	ili9341_drawstring_size("bootload_firmware.py", 16, 194, 2);
+	ili9341_drawstring_size("Yükleme hazır.", 16, 130, 2);
+	ili9341_drawstring_size("USB bağla:", 16, 170, 2);
+	ili9341_drawstring_size("bootload_", 16, 194, 2);
+	ili9341_drawstring_size("firmware.py", 16, 218, 2);
 	ili9341_set_foreground(RGB565(176, 176, 176));
-	ili9341_drawstring_size("To cancel: switch off", 16, 250, 2);
-	ili9341_drawstring_size("and on again.", 16, 274, 2);
+	ili9341_drawstring_size("İptal: kapat,", 16, 250, 2);
+	ili9341_drawstring_size("yeniden aç.", 16, 274, 2);
 	ili9341_spi_wait_bulk();
 	UIActions::enterBootload();
 }

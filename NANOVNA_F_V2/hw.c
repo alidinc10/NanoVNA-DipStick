@@ -365,9 +365,66 @@ static uint16_t blend(uint16_t fg, uint16_t bg, int a) {   /* a = 0..15 */
   return (uint16_t)(r << 11 | g << 5 | b);
 }
 
+// Turkish UTF-8 decoding; dt_fonts_x15.c carries the combining marks in the
+// same slots dt_fonts.c uses for the H4 and the V2_2.
+enum { HW_TR_DIA = 0x85, HW_TR_CED, HW_TR_BREVE, HW_TR_DOT, HW_TR_DOTLESS };
+typedef struct { uint8_t code, mark; } hw_tr_t;
+static uint8_t hw_tr_slot(const dt_font_t *f, uint8_t code) {
+  if (code < HW_TR_DIA) return code;
+  if (f == &dt_font_title && code <= HW_TR_DOTLESS) return (uint8_t)(0x5b + code - HW_TR_DIA);
+  if (f == &dt_font_bodyb && code <= HW_TR_DOTLESS) return (uint8_t)(0x61 + code - HW_TR_DIA);
+  if (f == &dt_font_big && code <= HW_TR_DOTLESS)   return (uint8_t)(0x84 + code - HW_TR_DIA);
+  return code;
+}
+static hw_tr_t hw_next_char(const char **ps) {
+  const char *s = *ps;
+  uint8_t c = (uint8_t)*s;
+  if (c < HW_TR_DIA) { *ps = s + 1; return (hw_tr_t){c, 0}; }
+  if (c >= 0xC0) {
+    int n = (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : 0;
+    if (n) {
+      uint16_t cp = c & (n == 1 ? 0x1F : 0x0F);
+      int ok = 1;
+      for (int i = 1; i <= n; i++) {
+        uint8_t d = (uint8_t)s[i];
+        if ((d & 0xC0) != 0x80) { ok = 0; break; }
+        cp = (uint16_t)((cp << 6) | (d & 0x3F));
+      }
+      if (ok) {
+        *ps = s + 1 + n;
+        switch (cp) {
+          case 0x00E7: return (hw_tr_t){'c', HW_TR_CED};
+          case 0x00C7: return (hw_tr_t){'C', HW_TR_CED};
+          case 0x011F: return (hw_tr_t){'g', HW_TR_BREVE};
+          case 0x011E: return (hw_tr_t){'G', HW_TR_BREVE};
+          case 0x0131: return (hw_tr_t){HW_TR_DOTLESS, 0};
+          case 0x00F6: return (hw_tr_t){'o', HW_TR_DIA};
+          case 0x00D6: return (hw_tr_t){'O', HW_TR_DIA};
+          case 0x015F: return (hw_tr_t){'s', HW_TR_CED};
+          case 0x015E: return (hw_tr_t){'S', HW_TR_CED};
+          case 0x00FC: return (hw_tr_t){'u', HW_TR_DIA};
+          case 0x00DC: return (hw_tr_t){'U', HW_TR_DIA};
+          case 0x0130: return (hw_tr_t){'I', HW_TR_DOT};
+          default: return (hw_tr_t){'?', 0};
+        }
+      }
+    }
+  }
+  *ps = s + 1;
+  return (hw_tr_t){'?', 0};
+}
+static const dt_glyph_t *hw_glyph(const dt_font_t *f, uint8_t ch) {
+  if (ch < f->first || ch > f->last) return 0;
+  return &f->g[ch - f->first];
+}
+
 int text_width(const dt_font_t *f, const char *s) {
   int w = 0;
-  for (; *s; s++) { uint8_t c = *s; if (c >= f->first && c <= f->last) w += f->g[c - f->first].adv; }
+  while (*s) {
+    hw_tr_t u = hw_next_char(&s);
+    const dt_glyph_t *g = hw_glyph(f, hw_tr_slot(f, u.code));
+    if (g) w += g->adv;
+  }
   return w;
 }
 
@@ -384,21 +441,54 @@ static void tb_max(int i, int a) {
 static uint8_t tbuf[TBUF_PX];
 #define TB_GET(i) tbuf[i]
 #endif
+static void text_glyph(const dt_font_t *f, const dt_glyph_t *g, int gx, int gy, int bw, int bh) {
+  int w = g->w, h = g->h;
+  if (w <= 0 || h <= 0) return;
+  const uint8_t *d = f->bits + g->off;
+  for (int pos = 0, n = w * h; pos < n;) {
+    int a, run;
+    if (!f->rle) { a = (pos & 1) ? (d[pos >> 1] & 15) : (d[pos >> 1] >> 4); run = 1; }
+    else { uint8_t v = *d++; a = v >> 4; run = (v & 15) + 1; }
+    for (int k = 0; k < run && pos < n; k++, pos++) {
+      int px = gx + pos % w, py = gy + pos / w;
+      if (px >= 0 && px < bw && py >= 0 && py < bh) {
+#ifdef DT_FV2_REVC
+        tb_max(py * bw + px, a);
+#else
+        uint8_t *t = &tbuf[py * bw + px];
+        if (a > *t) *t = (uint8_t)a;
+#endif
+      }
+    }
+  }
+}
+
 void text(int x, int y, const dt_font_t *f, uint16_t fg, uint16_t bg, int align, const char *s) {
   if (align == 1) x -= text_width(f, s) / 2;
   if (align == 2) x -= text_width(f, s);
   uint16_t ramp[16];
   for (int a = 0; a < 16; a++) ramp[a] = blend(fg, bg, a);
   int top = 1 << 30, bot = -(1 << 30), lft = 1 << 30, rgt = -(1 << 30), cx = x;
-  for (const char *c = s; *c; c++) {                 /* bounding box of the inked area */
-    uint8_t ch = *c;
-    if (ch < f->first || ch > f->last) continue;
-    const dt_glyph_t *g = &f->g[ch - f->first];
+  for (const char *c = s; *c;) {                     /* bounding box of the inked area */
+    hw_tr_t u = hw_next_char(&c);
+    const dt_glyph_t *g = hw_glyph(f, hw_tr_slot(f, u.code));
+    if (!g) continue;
     if (g->w && g->h) {
       if (cx + g->xo < lft) lft = cx + g->xo;
       if (cx + g->xo + g->w > rgt) rgt = cx + g->xo + g->w;
       if (y + g->yo < top) top = y + g->yo;
       if (y + g->yo + g->h > bot) bot = y + g->yo + g->h;
+    }
+    if (u.mark) {
+      const dt_glyph_t *mg = hw_glyph(f, hw_tr_slot(f, u.mark));
+      if (mg && mg->w && mg->h) {
+        int mx = cx + g->xo + (g->w - mg->w) / 2 + mg->xo;
+        int my = u.mark == HW_TR_CED ? y + g->yo + g->h + mg->yo : y + g->yo - mg->h - mg->yo;
+        if (mx < lft) lft = mx;
+        if (mx + mg->w > rgt) rgt = mx + mg->w;
+        if (my < top) top = my;
+        if (my + mg->h > bot) bot = my + mg->h;
+      }
     }
     cx += g->adv;
   }
@@ -413,29 +503,20 @@ void text(int x, int y, const dt_font_t *f, uint16_t fg, uint16_t bg, int align,
 #else
   memset(tbuf, 0, (size_t)(bw * bh));
 #endif
-  for (; *s; s++) {
-    uint8_t ch = *s;
-    if (ch < f->first || ch > f->last) continue;
-    const dt_glyph_t *g = &f->g[ch - f->first];
-    int w = g->w, h = g->h, gx = x + g->xo - lft, gy = y + g->yo - top;
-    x += g->adv;
-    const uint8_t *d = f->bits + g->off;
-    for (int pos = 0, n = w * h; pos < n;) {
-      int a, run;
-      if (!f->rle) { a = (pos & 1) ? (d[pos >> 1] & 15) : (d[pos >> 1] >> 4); run = 1; }
-      else { uint8_t v = *d++; a = v >> 4; run = (v & 15) + 1; }
-      for (int k = 0; k < run && pos < n; k++, pos++) {
-        int px = gx + pos % w, py = gy + pos / w;
-        if (px >= 0 && px < bw && py >= 0 && py < bh) {
-#ifdef DT_FV2_REVC
-          tb_max(py * bw + px, a);
-#else
-          uint8_t *t = &tbuf[py * bw + px];
-          if (a > *t) *t = (uint8_t)a;
-#endif
-        }
+  while (*s) {
+    hw_tr_t u = hw_next_char(&s);
+    const dt_glyph_t *g = hw_glyph(f, hw_tr_slot(f, u.code));
+    if (!g) continue;
+    text_glyph(f, g, x + g->xo - lft, y + g->yo - top, bw, bh);
+    if (u.mark) {
+      const dt_glyph_t *mg = hw_glyph(f, hw_tr_slot(f, u.mark));
+      if (mg && mg->w && mg->h) {
+        int mx = x + g->xo + (g->w - mg->w) / 2 + mg->xo;
+        int my = u.mark == HW_TR_CED ? y + g->yo + g->h + mg->yo : y + g->yo - mg->h - mg->yo;
+        text_glyph(f, mg, mx - lft, my - top, bw, bh);
       }
     }
+    x += g->adv;
   }
   lcd_window(lft, top, bw, bh);
   for (int i = 0; i < bw * bh; i++) LCD_DAT = ramp[TB_GET(i)];

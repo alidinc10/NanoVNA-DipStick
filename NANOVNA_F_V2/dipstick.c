@@ -539,10 +539,10 @@ static void ui_touch_cal_exec(void) {
   static const int16_t tx[3] = {TC_X0, TC_X1, TC_X0}, ty[3] = {TC_Y0, TC_Y0, TC_Y1};
   int raw[3][2];
   fill(0, 0, LCD_W, LCD_H, C_BG);
-  text(LCD_W / 2, 300, &dt_font_big, C_ACCENT, C_BG, 1, "Touch calibration");
-  text(LCD_W / 2, 350, &dt_font_body, C_TEXT, C_BG, 1, "Touch the centre of each yellow cross");
-  text(LCD_W / 2, 380, &dt_font_body, C_TEXT, C_BG, 1, "with a fingernail or stylus.");
-  text(LCD_W / 2, 430, &dt_font_body, C_MUTED, C_BG, 1, "Any key: skip (keys still work everything)");
+  text(LCD_W / 2, 300, &dt_font_big, C_ACCENT, C_BG, 1, "Dokunma kalibrasyonu");
+  text(LCD_W / 2, 350, &dt_font_body, C_TEXT, C_BG, 1, "Her sarı artının ortasına dokunun");
+  text(LCD_W / 2, 380, &dt_font_body, C_TEXT, C_BG, 1, "tırnakla veya kalemle.");
+  text(LCD_W / 2, 430, &dt_font_body, C_MUTED, C_BG, 1, "Herhangi bir tuş: atla (tuşlar yine çalışır)");
   while (buttons()) chThdSleepMilliseconds(10);
   {
     // Opened by a tap on its Settings row: wait for that finger to lift, or the
@@ -616,19 +616,19 @@ static void stop(const char *a, const char *b) {
   fill(0, 0, LCD_W, LCD_H, C_BG);
   text(LCD_W / 2, 320, &dt_font_big, C_BAD, C_BG, 1, a);
   text(LCD_W / 2, 370, &dt_font_body, C_TEXT, C_BG, 1, b);
-  text(LCD_W / 2, 440, &dt_font_body, C_MUTED, C_BG, 1, "To go back to stock: power on holding the middle button");
-  text(LCD_W / 2, 466, &dt_font_body, C_MUTED, C_BG, 1, "and copy the stock update.bin to the drive.");
+  text(LCD_W / 2, 440, &dt_font_body, C_MUTED, C_BG, 1, "Stoğa dönmek için orta tuşa basılı tutup açın");
+  text(LCD_W / 2, 466, &dt_font_body, C_MUTED, C_BG, 1, "ve stok update.bin'i sürücüye kopyalayın.");
   for (;;) delay_ms(100);
 }
 
 #ifdef DT_FV2_REVC
 // The processor hit a fault (startup.c comes here on a fresh stack): show where, to be photographed
 __attribute__((noreturn)) void fault_show(const uint32_t *frame) {
-  char b[32] = "at ", *p = b + 3;
+  char b[32] = "adres ", *p = b + 6;
   if ((uint32_t)frame >= 0x20000000u && (uint32_t)frame <= 0x2000FFE0u) p = fmt_hex(p, frame[6], 8);
-  memcpy(p, "  cause ", 8);
-  fmt_hex(p + 8, REG(0xE000ED28), 8);
-  stop("DipStick crashed", b);
+  memcpy(p, " neden ", 7);
+  fmt_hex(p + 7, REG(0xE000ED28), 8);
+  stop("DipStick çöktü", b);
   for (;;) {}
 }
 #endif
@@ -646,34 +646,35 @@ int main(void) {
   bat_init();
   touch_init();
   fill(0, 0, LCD_W, LCD_H, C_BG);
-  if (!xtal) stop("Clock crystal not running", "DipStick cannot measure without it.");
+  if (!xtal) stop("Saat kristali durdu", "DipStick bu olmadan ölçemez.");
   text(LCD_W / 2, 380, &dt_font_big, C_ACCENT, C_BG, 1, "DipStick");
   int rf = rf_init();
-  if (!(rf & RF_ADC_RUNNING)) stop("Receiver sampling did not start", "Please report this.");
+  if (!(rf & RF_ADC_RUNNING)) stop("Alıcı örnekleme başlamadı", "Lütfen bildirin.");
 #ifdef DT_FV3                               // never run on a real unit: say what was found, for reports
-  text(LCD_W / 2, 440, &dt_font_body, C_MUTED, C_BG, 1, "Experimental build for the NanoVNA-F V3");
-  text(LCD_W / 2, 466, &dt_font_body, C_TEXT, C_BG, 1, rf_v3_lmx() ? "Synthesizers: LMX type" : "Synthesizers: MAX type");
-  if (!(rf & RF_SI5351_FOUND)) text(LCD_W / 2, 492, &dt_font_body, C_BAD, C_BG, 1, "Signal source does not answer");
+  text(LCD_W / 2, 440, &dt_font_body, C_MUTED, C_BG, 1, "NanoVNA-F V3 için deneysel yapı");
+  text(LCD_W / 2, 466, &dt_font_body, C_TEXT, C_BG, 1, rf_v3_lmx() ? "Sentezleyiciler: LMX tipi" : "Sentezleyiciler: MAX tipi");
+  if (!(rf & RF_SI5351_FOUND)) text(LCD_W / 2, 492, &dt_font_body, C_BAD, C_BG, 1, "Sinyal kaynağı yanıt vermiyor");
   delay_ms(3000);
 #endif
 #ifdef DT_F1                                // never run on a real unit: say so, for reports
-  text(LCD_W / 2, 440, &dt_font_body, C_MUTED, C_BG, 1, "Experimental build for the original NanoVNA-F");
+  text(LCD_W / 2, 440, &dt_font_body, C_MUTED, C_BG, 1, "Özgün NanoVNA-F için deneysel yapı");
   { // signal levels at 10 MHz, for reports: both should be well above the noise with nothing connected
     rf_meas_t m; char b[48], *p = b;
     rf_set_freq(10000000u);
     rf_measure(&m, 480);
-    memcpy(p, "Signal check: ref ", 18); p += 18;
+    static const char s1[] = "Sinyal kontrolü: ref ", s2[] = " dB, port ", s3[] = " dB";
+    memcpy(p, s1, sizeof s1 - 1); p += sizeof s1 - 1;
     p = fmt_int(p, (int32_t)rf_level_db(&m.ref, 480));
-    memcpy(p, " dB, port ", 10); p += 10;
+    memcpy(p, s2, sizeof s2 - 1); p += sizeof s2 - 1;
     p = fmt_int(p, (int32_t)rf_level_db(&m.dut, 480));
-    memcpy(p, " dB", 4);
-    text(LCD_W / 2, 466, &dt_font_body, m.ok ? C_TEXT : C_BAD, C_BG, 1, m.ok ? b : "Signal check: no samples");
+    memcpy(p, s3, sizeof s3 - 1);
+    text(LCD_W / 2, 466, &dt_font_body, m.ok ? C_TEXT : C_BAD, C_BG, 1, m.ok ? b : "Sinyal kontrolü: örnek yok");
   }
   delay_ms(4000);
 #endif
 #ifdef DT_FV2_REVC
   if (!(rf & RF_SI5351_FOUND)) {            // carry on: the screens can still be tried
-    text(LCD_W / 2, 440, &dt_font_body, C_BAD, C_BG, 1, "Signal source does not answer");
+    text(LCD_W / 2, 440, &dt_font_body, C_BAD, C_BG, 1, "Sinyal kaynağı yanıt vermiyor");
     delay_ms(3000);
   }
 #endif

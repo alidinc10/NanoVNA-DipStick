@@ -156,10 +156,64 @@ static const dt_glyph_t *glyph(const dt_font_t *f, uint8_t ch) {
   return &f->g[ch - f->first];
 }
 
+// Turkish glyphs: ASCII base plus a small combining mark (0x85..0x88), or 0x89 for dotless i.
+// The four fonts in part B reuse unused glyph slots to stay inside its flash budget.
+enum { TR_DIA = 0x85, TR_CED, TR_BREVE, TR_DOT, TR_DOTLESS };
+static uint8_t tr_code(const dt_font_t *f, uint8_t code) {
+  if (code < TR_DIA) return code;
+  if (f == &dt_font_title && code <= TR_DOTLESS) return (uint8_t)(0x5b + code - TR_DIA);
+  if (f == &dt_font_bodyb && code <= TR_DOTLESS) return (uint8_t)(0x61 + code - TR_DIA);
+  if (f == &dt_font_big && code <= TR_DOTLESS)   return (uint8_t)(0x84 + code - TR_DIA);
+  return code;
+}
+
+typedef struct { uint8_t code, mark; } tr_char_t;
+
+// Bytes 0x00..0x84 are single glyph codes (ASCII and the legacy symbols 0x7f..0x84);
+// Turkish letters arrive as ordinary UTF-8 (2 bytes, 0xC3..0xC5).
+static tr_char_t next_char(const char **ps) {
+  const char *s = *ps;
+  uint8_t c = (uint8_t)*s;
+  if (c < TR_DIA) { *ps = s + 1; return (tr_char_t){c, 0}; }
+  if (c >= 0xC0) {
+    int n = (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : 0;
+    if (n) {
+      uint16_t cp = c & (n == 1 ? 0x1F : 0x0F);
+      int ok = 1;
+      for (int i = 1; i <= n; i++) {
+        uint8_t d = (uint8_t)s[i];
+        if ((d & 0xC0) != 0x80) { ok = 0; break; }
+        cp = (uint16_t)((cp << 6) | (d & 0x3F));
+      }
+      if (ok) {
+        *ps = s + 1 + n;
+        switch (cp) {
+          case 0x00E7: return (tr_char_t){'c', TR_CED};
+          case 0x00C7: return (tr_char_t){'C', TR_CED};
+          case 0x011F: return (tr_char_t){'g', TR_BREVE};
+          case 0x011E: return (tr_char_t){'G', TR_BREVE};
+          case 0x0131: return (tr_char_t){TR_DOTLESS, 0};
+          case 0x00F6: return (tr_char_t){'o', TR_DIA};
+          case 0x00D6: return (tr_char_t){'O', TR_DIA};
+          case 0x015F: return (tr_char_t){'s', TR_CED};
+          case 0x015E: return (tr_char_t){'S', TR_CED};
+          case 0x00FC: return (tr_char_t){'u', TR_DIA};
+          case 0x00DC: return (tr_char_t){'U', TR_DIA};
+          case 0x0130: return (tr_char_t){'I', TR_DOT};
+          default: return (tr_char_t){'?', 0};
+        }
+      }
+    }
+  }
+  *ps = s + 1;
+  return (tr_char_t){'?', 0};
+}
+
 static int text_width_px(const dt_font_t *f, const char *s) {
   int w = 0;
-  for (; *s; s++) {
-    const dt_glyph_t *g = glyph(f, (uint8_t)*s);
+  while (*s) {
+    tr_char_t u = next_char(&s);
+    const dt_glyph_t *g = glyph(f, tr_code(f, u.code));
     if (g) w += g->adv;
   }
   return w;
@@ -262,10 +316,22 @@ static void draw_glyph(int gx, int gy, const dt_font_t *f, const dt_glyph_t *g, 
 
 static void draw_text(const dt_prim_t *p) {
   int x = p->x;
-  for (const char *s = p->u.t.s; *s; s++) {
-    const dt_glyph_t *g = glyph(p->u.t.f, (uint8_t)*s);
+  const dt_font_t *f = p->u.t.f;
+  const char *s = p->u.t.s;
+  while (*s) {
+    tr_char_t u = next_char(&s);
+    const dt_glyph_t *g = glyph(f, tr_code(f, u.code));
     if (!g) continue;
-    draw_glyph(x + g->xo, p->y + g->yo, p->u.t.f, g, p->c);
+    draw_glyph(x + g->xo, p->y + g->yo, f, g, p->c);
+    if (u.mark) {
+      const dt_glyph_t *mg = glyph(f, tr_code(f, u.mark));
+      if (mg && mg->w) {
+        int mx = x + g->xo + (g->w - mg->w) / 2 + mg->xo;
+        int my = u.mark == TR_CED ? p->y + g->yo + g->h + mg->yo
+                                  : p->y + g->yo - mg->h - mg->yo;
+        draw_glyph(mx, my, f, mg, p->c);
+      }
+    }
     x += g->adv;
   }
 }

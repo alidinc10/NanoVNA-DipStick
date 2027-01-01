@@ -829,7 +829,51 @@ typedef struct {
   int start_x, start_y;
   int x, y;
   uint16_t state;
+  uint8_t utf;
 } lcdPrintStream;
+
+// Turkish letters in the stock fonts live after '~', at 0x7F..0x8A
+// (Font5x7.c, Font6x10.c, Font7x11b.c). Decode their UTF-8 forms here so
+// stock-font screens can use them directly on every target.
+#define LCD_TR_CODE(c, ascii) (c)
+
+static uint8_t lcd_utf8_code(uint8_t lead, uint8_t trail) {
+  if (lead == 0xC3) {
+    switch (trail) {
+      case 0xA7: return LCD_TR_CODE(0x7F, 'c');   // ç
+      case 0x87: return LCD_TR_CODE(0x80, 'C');   // Ç
+      case 0xB6: return LCD_TR_CODE(0x85, 'o');   // ö
+      case 0x96: return LCD_TR_CODE(0x86, 'O');   // Ö
+      case 0xBC: return LCD_TR_CODE(0x89, 'u');   // ü
+      case 0x9C: return LCD_TR_CODE(0x8A, 'U');   // Ü
+    }
+  } else if (lead == 0xC4) {
+    switch (trail) {
+      case 0x9F: return LCD_TR_CODE(0x81, 'g');   // ğ
+      case 0x9E: return LCD_TR_CODE(0x82, 'G');   // Ğ
+      case 0xB1: return LCD_TR_CODE(0x83, 'i');   // ı
+      case 0xB0: return LCD_TR_CODE(0x84, 'I');   // İ
+    }
+  } else if (lead == 0xC5) {
+    switch (trail) {
+      case 0x9F: return LCD_TR_CODE(0x87, 's');   // ş
+      case 0x9E: return LCD_TR_CODE(0x88, 'S');   // Ş
+    }
+  }
+  return 0;
+}
+
+static uint8_t lcd_next_char(const char **sp) {
+  const unsigned char *p = (const unsigned char *)*sp;
+  uint8_t c = *p++;
+  if ((c == 0xC3 || c == 0xC4 || c == 0xC5) && (*p & 0xC0) == 0x80) {
+    uint8_t code = lcd_utf8_code(c, *p++);
+    *sp = (const char *)p;
+    return code ? code : '?';
+  }
+  *sp = (const char *)p;
+  return c;
+}
 
 static void put_normal(lcdPrintStream *ps, uint8_t ch) {
   if (ch == '\n') {ps->x = ps->start_x; ps->y+=FONT_STR_HEIGHT; return;}
@@ -856,6 +900,19 @@ static msg_t lcd_put(void *ip, uint8_t ch) {
     else if (ps->state == R_FGCOLOR[0]) lcd_set_foreground(ch);
     ps->state = 0;
     return MSG_OK;
+  }
+  if (ps->utf) {
+    uint8_t lead = ps->utf;
+    ps->utf = 0;
+    if ((ch & 0xC0) == 0x80) {
+      uint8_t code = lcd_utf8_code(lead, ch);
+      if (code) put_char(ps, code);
+      return MSG_OK;
+    }
+  }
+  if (ch >= 0xC0) {
+    ps->utf = ch;
+    return MSG_OK;
   } else if (ch < 0x09) {
     ps->state = ch;
     return MSG_OK;
@@ -870,7 +927,7 @@ int lcd_printf(int x, int y, const char *fmt, ...) {
   struct lcd_printStreamVMT {
     _base_sequential_stream_methods
   } lcd_vmt = {NULL, NULL, lcd_put, NULL};
-  lcdPrintStream ps = {&lcd_vmt, x, y, x, y, 0};
+  lcdPrintStream ps = {&lcd_vmt, x, y, x, y, 0, 0};
   // Performing the print operation using the common code.
   va_list ap;
   va_start(ap, fmt);
@@ -885,7 +942,7 @@ int lcd_printfV(int x, int y, const char *fmt, ...) {
   struct lcd_printStreamVMT {
     _base_sequential_stream_methods
   } lcd_vmt = {NULL, NULL, lcd_put, NULL};
-  lcdPrintStream ps = {&lcd_vmt, x, y, x, y, 0};
+  lcdPrintStream ps = {&lcd_vmt, x, y, x, y, 0, 0};
   lcd_set_foreground(LCD_FG_COLOR);
   lcd_set_background(LCD_BG_COLOR);
   lcd_set_rotation(DISPLAY_ROTATION_270);
@@ -903,7 +960,7 @@ int lcd_printfV(int x, int y, const char *fmt, ...) {
 void lcd_drawstring(int16_t x, int16_t y, const char *str) {
   int x_pos = x;
   while (*str) {
-    uint8_t ch = *str++;
+    uint8_t ch = lcd_next_char(&str);
     if (ch == '\n') {x = x_pos; y+=FONT_STR_HEIGHT; continue;}
     const uint8_t *char_buf = FONT_GET_DATA(ch);
     uint16_t w = FONT_GET_WIDTH(ch);
@@ -966,8 +1023,10 @@ void lcd_drawfont(uint8_t ch, int x, int y) {
 }
 
 int lcd_drawstring_size(const char *str, int x, int y, uint8_t size) {
-  while (*str)
-    x += lcd_drawchar_size(*str++, x, y, size);
+  while (*str) {
+    uint8_t ch = lcd_next_char(&str);
+    x += lcd_drawchar_size(ch, x, y, size);
+  }
   return x;
 }
 

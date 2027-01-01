@@ -3,6 +3,96 @@
 DipStick makes a NanoVNA easy to use: hold it with the connectors on top, pick
 a band, and read one big number. It is free.
 
+## Turkish translation fork (all DipStick devices)
+
+This fork starts from the original DipStick `DT-2.01` source code
+(commit `e4688dd`) and translates its interface into Turkish for all
+DipStick targets present in this tree. The goal is a complete Turkish user
+interface without changing how the instrument measures or behaves. The
+original README below stays as it was.
+
+### Scope
+
+| Device / build | Status |
+|---|---|
+| **NanoVNA-H4** (`TARGET=F303`) | Translated; built, simulator and golden checks pass |
+| **NanoVNA-H Lite, 2.8"** (`TARGET=F072`) | Translated; built, `tools/check_lite.sh` and Lite simulator pass |
+| **NanoVNA-F V2** (Rev.D and Rev.C) | Translated; both firmware builds and the F V2 simulators pass |
+| **NanoVNA-F V3** | Translated; firmware build and the shared F V2 simulator pass |
+| **Original NanoVNA-F / DeepVNA 101** | DipStick, hardware check, probe and start-test screens translated; all four builds pass |
+| **SAA-2N (NanoVNA V2_2), 4" and 2.8"** | Translated; both firmware images build and both simulators pass |
+| **LiteVNA 64** | Source is not in this branch; not changed or tested |
+
+- **Turkish letters:** ç, ğ, ı, ö, ş, ü, Ç, Ğ, İ, Ö, Ş, Ü work in the
+  DipStick fonts on every port (shared `dt_fonts.c` and the F V2/F/V3
+  `dt_fonts_x15.c`), and in the stock fonts used by the touch calibration,
+  touch test, DFU and incomplete-firmware screens (`fonts/Font7x11b.c`,
+  `fonts/Font6x10.c`, `fonts/Font5x7.c`, and `NANOVNA_V2/Font7x13b.c` /
+  `NANOVNA_V2/Font5x7.c` for V2_2).
+- **Kept as standard terms:** `SWR`, `Smith`, `S11`, `S21`, `THRU`, `OPEN`,
+  `SHORT`, `LOAD` and model names. Layout, colours, features and screen order
+  follow the original design.
+- **Not changed:** measurement algorithms, frequency ranges, hardware drivers,
+  calibration system, factory calibration slots and calibration data. Long
+  strings were shortened only where needed to fit the existing text areas.
+
+### Changes
+
+- `vna_modules/dt_fonts.c`, `vna_modules/dt_gfx.c`: Turkish glyphs and UTF-8
+  decoding for the shared DipStick screens; combining marks are drawn with
+  the base letters.
+- `vna_modules/dt_analyzer.c`, `vna_modules/dt_screens.c`,
+  `vna_modules/dt_ui.c`: Turkish screens, menus, help pages, calibration text,
+  filter/cable/coax tables, settings, keypad and messages. The 2.8" V2_2 help
+  title indices were corrected for the translated title.
+- `NANOVNA_F_V2/dt_fonts_x15.c`, `NANOVNA_F_V2/hw.c`: Turkish glyph marks for
+  the NanoVNA-F V2, F V3 and original-F fonts and a UTF-8/combining-mark text
+  renderer in the F V2 board layer.
+- `NANOVNA_F_V2/dipstick.c`: Turkish touch-calibration, boot, crash, clock,
+  receiver, V3/Rev.C/original-F experimental and signal-check messages.
+- `NANOVNA_F/check.c`, `NANOVNA_F/probe.c`, `NANOVNA_F/start.c`: Turkish
+  hardware check, probe and start-test screens, including dynamic strings.
+- `NANOVNA_V2/dt/dt_host.cpp`, `NANOVNA_V2/dt/dt_port_arrow.h`,
+  `NANOVNA_V2/ili9341.cpp`, `NANOVNA_V2/Font7x13b.c`,
+  `NANOVNA_V2/Font5x7.c`: Turkish touch calibration/DFU screens, port arrow
+  text, UTF-8 decoding and 12 Turkish glyphs in both V2_2 stock fonts.
+- `fonts/Font7x11b.c`, `fonts/Font6x10.c`, `fonts/Font5x7.c`, `lcd.c`, `ui.c`:
+  Turkish glyphs and UTF-8 decoding for the stock-font screens on H4 and Lite.
+- `tools/sim/dt_sim.c`, `tools/sim/h4_golden.txt`, `tools/sim/lite_golden.txt`,
+  `tools/sim/lite_font6x10.h`: simulator assertions, golden fingerprints and
+  the Lite font copy updated for the Turkish text.
+
+### Checks run
+
+- H4 simulator: `ALL PASSED: 0 failure(s)`; golden screenshots 128 compared,
+  0 different.
+- Lite simulator: `ALL PASSED: 0 failure(s)`; golden fingerprints 48 compared,
+  0 different.
+- V2_2 4" and 2.8" simulators, F V2 and F V2 Rev.C simulators: `ALL PASSED:
+  0 failure(s)`.
+- H4 firmware (`make TARGET=F303`): Part A 142952 bytes with 2456 bytes free,
+  Part B 22480 bytes with 48 bytes free; `tools/check_h4_parts.py` passes.
+- Lite firmware (`make TARGET=F072`): 93284 of 98304 flash bytes (5020 free),
+  14792 of 16384 RAM bytes (1592 free); `tools/check_lite.sh` passes.
+- NanoVNA-F V2 Rev.D, F V2 Rev.C and F V3 firmware builds: linked successfully
+  with the no-FPU ARM toolchain.
+- Original NanoVNA-F check, DipStick, probe and start-test builds: linked
+  successfully.
+- SAA-2N (V2_2) 4" firmware (`make -C NANOVNA_V2`): 154240 bytes ROM
+  (85.58%), 43488 bytes RAM (88.49%); linked successfully.
+- SAA-2N (V2_2) 2.8" firmware (`make -C NANOVNA_V2 SCREEN=28`): 147224 bytes
+  ROM (81.69%), 43504 bytes RAM (88.52%); linked successfully.
+- Host tests (`tools/host_tests.sh`), calibration storage tests and the
+  stock-layout import test: passed.
+- **Not run:** the V2_2 firmware emulator (`NANOVNA_V2/tools/emu`), and any
+  physical-device test.
+
+### Not tested on hardware
+
+No build from this fork was flashed to a physical NanoVNA. Touch calibration,
+DFU mode, startup after install and screen fit on a real unit still need a
+hardware test by the owner.
+
 ## Start here
 
 ### 1. Find your unit

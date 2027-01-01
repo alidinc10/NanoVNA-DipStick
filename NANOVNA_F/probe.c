@@ -50,6 +50,7 @@ static int adc_mv(int ch) {
 /* ---- drawing ---- */
 #define LINE 30
 static int row_y;
+static char *add(char *p, const char *s) { while ((*p = *s++)) p++; return p; }
 static void row(const char *label, const char *value, uint16_t colour) {
   fill(0, row_y - 4, LCD_W, LINE, C_BG);
   text(16, row_y, &dt_font_body, C_MUTED, C_BG, 0, label);
@@ -58,14 +59,14 @@ static void row(const char *label, const char *value, uint16_t colour) {
 }
 
 __attribute__((noreturn)) void fault_show(const uint32_t *frame) {
-  char b[40] = "at ", *p = b + 3;
+  char b[40] = "adres ", *p = b + 6;
   if ((uint32_t)frame >= 0x20000000u && (uint32_t)frame <= 0x20007FE0u) p = fmt_hex(p, frame[6], 8);
-  memcpy(p, "  cause ", 8);
-  fmt_hex(p + 8, REG(0xE000ED28), 8);
+  memcpy(p, " neden ", 7);
+  fmt_hex(p + 7, REG(0xE000ED28), 8);
   fill(0, 0, LCD_W, LCD_H, C_BG);
-  text(LCD_W / 2, 320, &dt_font_big, C_BAD, C_BG, 1, "The probe stopped");
+  text(LCD_W / 2, 320, &dt_font_big, C_BAD, C_BG, 1, "Prob durdu");
   text(LCD_W / 2, 370, &dt_font_body, C_TEXT, C_BG, 1, b);
-  text(LCD_W / 2, 420, &dt_font_body, C_MUTED, C_BG, 1, "Please post a photo of this screen.");
+  text(LCD_W / 2, 420, &dt_font_body, C_MUTED, C_BG, 1, "Lütfen bu ekranın fotoğrafını paylaşın.");
   for (;;) delay_ms(100);
 }
 
@@ -120,7 +121,7 @@ static void names(char *b, const uint16_t *mask, int with_count) {
       *p++ = ' ';
       n++;
     }
-  if (!n) memcpy(b, "NONE", 5);
+  if (!n) memcpy(b, "YOK", 4);
   else if (more) { *p++ = '+'; fmt_int(p, more); }
   else *--p = 0;
 }
@@ -156,23 +157,23 @@ int main(void) {
   fill(0, 0, LCD_W, LCD_H, C_BG);
   fill(0, 0, LCD_W, 2, C_ACCENT); fill(0, LCD_H - 2, LCD_W, 2, C_ACCENT);
   fill(0, 0, 2, LCD_H, C_ACCENT); fill(LCD_W - 2, 0, 2, LCD_H, C_ACCENT);
-  text(LCD_W / 2, 40, &dt_font_big, C_ACCENT, C_BG, 1, "DipStick for the NanoVNA-F");
-  text(LCD_W / 2, 78, &dt_font_body, C_TEXT, C_BG, 1, "Hardware probe " F_PROBE_VERSION);
+  text(LCD_W / 2, 40, &dt_font_big, C_ACCENT, C_BG, 1, "NanoVNA-F için DipStick");
+  text(LCD_W / 2, 78, &dt_font_body, C_TEXT, C_BG, 1, "Donanım probu " F_PROBE_VERSION);
 
   row_y = 112;
   p = fmt_hex(b, SCB_CPUID, 8); *p++ = ' '; *p++ = ' '; p = fmt_int(p, FLASH_KB); memcpy(p, " KB", 4);
-  row("Processor / flash", b, C_TEXT);
+  row("İşlemci / flash", b, C_TEXT);
   p = fmt_hex(b, lcd_id[0], 2); *p++ = ' '; p = fmt_hex(p, lcd_id[1], 2); *p++ = ' '; fmt_hex(p, lcd_id[2], 2);
-  row("Screen ID", b, C_TEXT);
+  row("Ekran ID", b, C_TEXT);
   int live_y = row_y;
 
   int y = LCD_H - 150;
-  text(LCD_W / 2, y,       &dt_font_small, C_TEXT,  C_BG, 1, "1. Switch on and do not touch the knob for 5 s.");
-  text(LCD_W / 2, y + 22,  &dt_font_small, C_TEXT,  C_BG, 1, "2. Turn it slowly, five clicks each way. No press.");
-  text(LCD_W / 2, y + 44,  &dt_font_small, C_TEXT,  C_BG, 1, "3. Post a photo in issue 52. Then press the knob");
-  text(LCD_W / 2, y + 66,  &dt_font_small, C_TEXT,  C_BG, 1, "three times and post one more photo.");
-  text(LCD_W / 2, y + 96,  &dt_font_small, C_MUTED, C_BG, 1, "Nothing was written to the unit. To go back, use");
-  text(LCD_W / 2, y + 118, &dt_font_small, C_MUTED, C_BG, 1, "the stock update.bin and update.all as usual.");
+  text(LCD_W / 2, y,       &dt_font_small, C_TEXT,  C_BG, 1, "1. Açın ve 5 sn kadrana dokunmayın.");
+  text(LCD_W / 2, y + 22,  &dt_font_small, C_TEXT,  C_BG, 1, "2. Yavaşça, her yöne beş tık çevirin. Basmayın.");
+  text(LCD_W / 2, y + 44,  &dt_font_small, C_TEXT,  C_BG, 1, "3. Fotoğrafı 52 numaralı konuya koyun. Sonra kadrana");
+  text(LCD_W / 2, y + 66,  &dt_font_small, C_TEXT,  C_BG, 1, "üç kez basın ve bir fotoğraf daha koyun.");
+  text(LCD_W / 2, y + 96,  &dt_font_small, C_MUTED, C_BG, 1, "Cihaza hiçbir şey yazılmadı. Geri dönmek için");
+  text(LCD_W / 2, y + 118, &dt_font_small, C_MUTED, C_BG, 1, "stok update.bin ve update.all'u her zamanki gibi kullanın.");
 
   clear_all();
   for (;;) {
@@ -197,20 +198,20 @@ int main(void) {
     for (int i = 0; i < 5; i++) {                     /* one hex digit is four pins */
       char l[8] = "Port A";
       l[5] = pname[i];
-      p = b; memcpy(p, "HI ", 3); p += 3; p = fmt_hex(p, held_hi[i], 4);
-      memcpy(p, " LO ", 4); p += 4; p = fmt_hex(p, held_lo[i], 4);
-      memcpy(p, " MOVED ", 7); p += 7; fmt_hex(p, (uint16_t)(moved_up[i] | moved_dn[i]), 4);
+      p = b; p = add(p, "YÜK "); p = fmt_hex(p, held_hi[i], 4);
+      p = add(p, " DÜŞ "); p = fmt_hex(p, held_lo[i], 4);
+      p = add(p, " DEĞ "); fmt_hex(p, (uint16_t)(moved_up[i] | moved_dn[i]), 4);
       row(l, b, (moved_up[i] | moved_dn[i]) ? C_ACCENT : C_TEXT);
     }
-    names(b, moved_up, 1); row("Moved, up", b, b[0] != 'N' ? C_ACCENT : C_TEXT);
-    names(b, moved_dn, 1); row("Moved, down", b, b[0] != 'N' ? C_ACCENT : C_TEXT);
-    names(b, held_lo, 0);  row("Held low", b, C_TEXT);
+    names(b, moved_up, 1); row("Yukarı hareket", b, b[0] != 'Y' ? C_ACCENT : C_TEXT);
+    names(b, moved_dn, 1); row("Aşağı hareket", b, b[0] != 'Y' ? C_ACCENT : C_TEXT);
+    names(b, held_lo, 0);  row("Düşük tutulan", b, C_TEXT);
     p = b;
-    memcpy(p, k & BTN_LEFT ? "LEFT " : "---- ", 5); p += 5;
-    memcpy(p, k & BTN_MID ? "MID " : "--- ", 4); p += 4;
-    memcpy(p, k & BTN_RIGHT ? "RIGHT" : "-----", 6);
-    row("Keys as wired now", b, k ? C_ACCENT : C_TEXT);
-    p = b; memcpy(p, "LOW ", 4); p += 4; p = fmt_int(p, bat_lo); memcpy(p, "  HIGH ", 7); p += 7; fmt_int(p, bat_hi);
+    p = add(p, k & BTN_LEFT ? "SOL" : "----"); p = add(p, " ");
+    p = add(p, k & BTN_MID ? "ORTA" : "---"); p = add(p, " ");
+    p = add(p, k & BTN_RIGHT ? "SAĞ" : "-----");
+    row("Kablolu tuşlar", b, k ? C_ACCENT : C_TEXT);
+    p = b; p = add(p, "DÜŞÜK "); p = fmt_int(p, bat_lo); p = add(p, "  YÜKSEK "); fmt_int(p, bat_hi);
     row("PC0 mV, PA15", b, (bat_lo > 1200 || bat_hi > 1200) ? C_ACCENT : C_TEXT);
     /* Every analog input in mV: PA0 to PA7 are channels 0 to 7, PB0 PB1 are 8 9, PC0 to PC5 are 10 to 15 */
     static const char *const an[4] = {"PA0-PA3 mV", "PA4-PA7 mV", "PB0 PB1 PC0 PC1", "PC2-PC5 mV"};
@@ -220,7 +221,7 @@ int main(void) {
       *--p = 0;
       row(an[g], b, C_TEXT);
     }
-    p = fmt_int(b, (int32_t)(now_ms() / 1000u)); memcpy(p, " S", 3);
-    row("Running for", b, C_TEXT);
+    p = fmt_int(b, (int32_t)(now_ms() / 1000u)); add(p, " sn");
+    row("Çalışma süresi", b, C_TEXT);
   }
 }

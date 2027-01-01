@@ -461,6 +461,47 @@ void ili9341_blitBitmap(uint16_t x, uint16_t y, uint16_t width, uint16_t height,
   ili9341_bulk(x, y, width, height);
 }
 
+// Turkish letters in Font7x13b.c live after '~', at 0x7F..0x8A.
+static uint8_t v2_utf8_code(uint8_t lead, uint8_t trail) {
+  if (lead == 0xC3) {
+    switch (trail) {
+      case 0xA7: return 0x7F;   // ç
+      case 0x87: return 0x80;   // Ç
+      case 0xB6: return 0x85;   // ö
+      case 0x96: return 0x86;   // Ö
+      case 0xBC: return 0x89;   // ü
+      case 0x9C: return 0x8A;   // Ü
+    }
+  } else if (lead == 0xC4) {
+    switch (trail) {
+      case 0x9F: return 0x81;   // ğ
+      case 0x9E: return 0x82;   // Ğ
+      case 0xB1: return 0x83;   // ı
+      case 0xB0: return 0x84;   // İ
+    }
+  } else if (lead == 0xC5) {
+    switch (trail) {
+      case 0x9F: return 0x87;   // ş
+      case 0x9E: return 0x88;   // Ş
+    }
+  }
+  return 0;
+}
+static uint8_t v2_next_char(const char **sp, const char *end) {
+  const char *s = *sp;
+  uint8_t c = (uint8_t)*s++;
+  if ((c == 0xC3 || c == 0xC4 || c == 0xC5) && (end ? s < end : *s != 0)) {
+    uint8_t trail = (uint8_t)*s;
+    if ((trail & 0xC0) == 0x80) {
+      uint8_t code = v2_utf8_code(c, trail);
+      *sp = s + 1;
+      return code ? code : '?';
+    }
+  }
+  *sp = s;
+  return c < 0x80 ? c : '?';
+}
+
 void
 ili9341_drawchar(uint8_t ch, int x, int y)
 {
@@ -471,7 +512,7 @@ void ili9341_drawstring(const char *str, int x, int y)
 {
   int x_pos = x;
   while (*str) {
-    uint8_t ch = *str++;
+    uint8_t ch = v2_next_char(&str, nullptr);
     if (ch == '\n') {x = x_pos; y+=FONT_STR_HEIGHT; continue;}
     const uint8_t *char_buf = FONT_GET_DATA(ch);
     uint16_t w = FONT_GET_WIDTH(ch);
@@ -485,7 +526,7 @@ ili9341_drawstring(const char *str, int len, int x, int y)
 {
 	const char* end = str + len;
 	while (str < end) {
-		uint8_t ch = *str++;
+		uint8_t ch = v2_next_char(&str, end);
 		const uint8_t *char_buf = FONT_GET_DATA(ch);
 		uint16_t w = FONT_GET_WIDTH(ch);
 		ili9341_blitBitmap(x, y, w, FONT_GET_HEIGHT, char_buf);
@@ -517,7 +558,7 @@ ili9341_drawstring_size(const char *str, int x, int y, uint8_t size)
 {
   int origX = x;
   while (*str){
-    uint8_t c =*str++;
+    uint8_t c = v2_next_char(&str, nullptr);
     if(c == '\n'){
         x = origX;
         y += FONT_STR_HEIGHT * size;

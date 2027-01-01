@@ -155,7 +155,7 @@ static void dt_itu_store(int r) {
 
 typedef struct { const char *name, *span; freq_t lo, hi; uint8_t slot; } dt_calrange_t;
 static const dt_calrange_t dt_cal_ranges[] = {
-  {"HF ALL",    "1.5\x83" "31 MHz",    1500000,   31000000, 0},
+  {"HF TÜMÜ",    "1.5\x83" "31 MHz",    1500000,   31000000, 0},
   {"VHF/UHF",   "45\x83" "475 MHz",   45000000,  475000000, 1},
   {"LoRa/33cm", "800\x83" "1000 MHz", 800000000, 1000000000, 2},
 #ifdef DT_V2
@@ -166,14 +166,14 @@ static const dt_calrange_t dt_cal_ranges[] = {
 #endif
 };
 #define DT_CAL_PRESETS 4
-#define DT_CAL_BAND_SLOT (SAVEAREA_MAX - 1)   // "This band only" (5 slots on the SAA-2N)
+#define DT_CAL_BAND_SLOT (SAVEAREA_MAX - 1)   // "Sadece bu bant" (5 slots on the SAA-2N)
 #elif defined(DT_CAL_EVERYTHING)
   // DT-2.0: one rough calibration for the whole of 1.5 to 1000 MHz. dt_find_cal_slot() takes the narrowest
   // calibration that covers a range, so this one is used only where none of the others reaches:
   // between HF and VHF/UHF, between VHF/UHF and LoRa, and for any custom range. 201 points over
   // 1 GHz are 5 MHz apart (HF ALL: 0.15 MHz), which is why the accurate ranges are not stretched
   // to meet instead. It has slot 3, which is a band's slot until this is calibrated.
-  {"EVERYTHING", "1.5\x83" "1000 MHz", 1500000, 1000000000, 3},
+  {"TÜMÜ", "1.5\x83" "1000 MHz", 1500000, 1000000000, 3},
 };
 #define DT_CAL_PRESETS 4
 #define DT_CAL_WIDE    3                       // the accurate ranges, HF ALL to LoRa/33cm
@@ -193,7 +193,7 @@ static const struct { const char *name, *span; uint8_t first, count; } dt_groups
   {"HF",             "160m\x83" "10m",   DT_BAND_HF_FIRST,   DT_BAND_VU_FIRST - DT_BAND_HF_FIRST},
   {"VHF / UHF",      "6m\x83" "23cm",    DT_BAND_VU_FIRST,   DT_BAND_LORA_FIRST - DT_BAND_VU_FIRST},
   {"LoRa / ISM",     "433 \x80 868 \x80 915", DT_BAND_LORA_FIRST, DT_BAND_SVC_FIRST - DT_BAND_LORA_FIRST},
-  {"Other services", "Air \x80 Marine \x80 GMRS \x80 CB", DT_BAND_SVC_FIRST, DT_BAND_COUNT - DT_BAND_SVC_FIRST},
+  {"Diğer servisler", "Hava \x80 Deniz \x80 GMRS \x80 CB", DT_BAND_SVC_FIRST, DT_BAND_COUNT - DT_BAND_SVC_FIRST},
 };
 #define DT_GROUPS 4
 
@@ -340,7 +340,7 @@ static const char *dt_slot_name(int slot) {
   if (slot < 0 || slot >= SAVEAREA_MAX) return NULL;
   char *buf = name[slot];
   { const properties_t *p = get_properties(slot);
-    if (p && p->_reserved == DT_CAL_STARTER) return "STARTER"; }
+    if (p && p->_reserved == DT_CAL_STARTER) return "BAŞLANGIÇ"; }
   for (int i = 0; i < DT_CAL_PRESETS; i++)
     if (dt_cal_ranges[i].slot == slot) {
       const properties_t *p = get_properties(slot);
@@ -348,9 +348,9 @@ static const char *dt_slot_name(int slot) {
         return dt_cal_ranges[i].name;
     }
   const properties_t *p = get_properties(slot);
-  if (p && p->_reserved == DT_CAL_IMPORTED) return "IMPORTED";
-  if (p && p->_reserved == DT_CAL_FROM_SD) return "FROM SD";
-  memcpy(buf, "SLOT ", 5);
+  if (p && p->_reserved == DT_CAL_IMPORTED) return "AKTARILDI";
+  if (p && p->_reserved == DT_CAL_FROM_SD) return "SD'DEN";
+  memcpy(buf, "YUVA ", 5);
   dt_fmt_uint(buf + 5, slot);
   return buf;
 }
@@ -372,7 +372,7 @@ static const char *dt_cal_label(int slot, int b) {
   const properties_t *p = get_properties(slot);
   freq_t lo, hi;
   dt_view_range(b, &lo, &hi);
-  return p && n[0] == 'S' && n[1] == 'L' && p->_cal_frequency0 == lo && p->_cal_frequency1 == hi ? "BAND ONLY" : n;
+  return p && n[0] == 'Y' && n[1] == 'U' && p->_cal_frequency0 == lo && p->_cal_frequency1 == hi ? "BU BANT" : n;
 }
 #else
 #define dt_cal_label(slot, b) dt_slot_name(slot)
@@ -400,7 +400,7 @@ static void dt_go(uint8_t view, uint8_t sel) {
 #ifdef DT_CAL_EVERYTHING
   U.clr_armed = 0;
 #endif
-  U.sd_armed = 0; U.dfu_armed = 0;                 // Settings: "press again" does not outlive the screen
+  U.sd_armed = 0; U.dfu_armed = 0;                 // Settings: "tekrar bas" does not outlive the screen
   U.view = view;
   U.sel = sel;
   U.dirty = true;
@@ -591,7 +591,7 @@ static int dt_saved_add(void) {
 
 // "1.20 · 14.050" for a record (MHz, like the multi-band scan)
 static void dt_saved_text(char *t, const dt_saved_t *r) {
-  if (r->swr100 >= 999) { strcpy(t, "HIGH"); return; }
+  if (r->swr100 >= 999) { strcpy(t, "YÜKSEK"); return; }
   char *p = dt_fmt_fixed(t, r->swr100 / 100.0f, 2);
   *p++ = ' '; *p++ = '\x80'; *p++ = ' ';
   dt_fmt_fixed(p, r->f_dip / 1e6f, r->f_dip >= 100000000 ? 2 : 3);
@@ -601,25 +601,25 @@ static void dt_saved_text(char *t, const dt_saved_t *r) {
 // Model building
 //------------------------------------------------------------------------------
 static const char *const dt_menu_notes[] = {
-  "Big SWR at your target, best SWR, 2:1 width and a trim hint for the chosen band.",
-  "Best SWR in every band of a group, one sweep each. Good for multiband antennas.",
-  "One frequency, live: SWR, impedance and L or C. For adjusting a tuner, a whip or a match.",
-  "SWR across the band with a marker. Jog moves it, tap the chart to jump.",
-  "Length, loss and open or shorted far end of a coax run. Leave the far end open.",
-  "Results you saved in Antenna Check. Lay one over a live sweep to see what changed.",
-  "Step-by-step open, short and load calibration on PORT 1.",
-  "The Smith and R + jX charts and Coax Test, for when you want more than SWR.",
-  "Theme, brightness, screen orientation, jog direction, touch calibration and SD backup.",
+  "Seçilen bantta hedefteki büyük SWR, en iyi SWR, 2:1 genişliği ve kısaltma ipucu.",
+  "Bir gruptaki her bandın en iyi SWR'si, her birine bir tarama. Çok bantlı antenler için iyi.",
+  "Tek frekans, canlı: SWR, empedans ve L ya da C. Akort cihazı, whip anten veya eşleme ayarı için.",
+  "İşaretçiyle bant boyunca SWR. Kadran taşır, grafiğe dokununca atlar.",
+  "Bir koaksiyel hattın uzunluğu, kaybı ve uzak ucunun açık veya kısa devre olması. Uzak ucu açık bırakın.",
+  "Anten Kontrolü'nde kaydettiğiniz sonuçlar. Ne değiştiğini görmek için birini canlı taramanın üstüne koyun.",
+  "PORT 1'de adım adım OPEN, SHORT ve LOAD kalibrasyonu.",
+  "SWR'den fazlasını istediğinizde Smith ve R + jX grafikleri ile Koaks Testi.",
+  "Tema, parlaklık, ekran yönü, kadran yönü, dokunmatik ayar ve SD yedeği.",
 };
 _Static_assert(sizeof dt_menu_notes / sizeof dt_menu_notes[0] == M_COUNT, "one note per main menu entry");
 static const char *const dt_adv_notes[] = {
-  "Impedance on the Smith chart, with the 2:1 circle and a marker.",
-  "Resistance and reactance across the band, with a marker.",
-  "A cable's impedance (Z0) from open and shorted readings, and its VF if you know the length.",
+  "Smith grafiğinde empedans, 2:1 dairesi ve işaretçiyle.",
+  "İşaretçiyle bant boyunca direnç ve reaktans.",
+  "Açık ve kısa devre okumalarından kablonun empedansı (Z0), uzunluğunu biliyorsanız VF'si.",
 #ifdef DT_S21
-  "Loss or gain through whatever joins PORT 1 to PORT 2, across the band or wide. Needs the THRU step.",
-  "Connect a filter between PORT 1 and PORT 2: what it passes, how much it loses and what it blocks.",
-  "A common-mode choke between the two ports: how much it blocks on every band, 160m to 2m.",
+  "PORT 1 ile PORT 2 arasındaki her şeyin kaybı veya kazancı, bant içinde veya geniş. THRU adımı gerekir.",
+  "PORT 1 ile PORT 2 arasına filtre bağlayın: neyi geçirir, ne kadar kaybeder ve neyi engeller.",
+  "İki port arasında ortak mod şoku: her bantta 160m-2m ne kadar engellediği.",
 #endif
 };
 _Static_assert(sizeof dt_adv_notes / sizeof dt_adv_notes[0] == A_COUNT, "one note per Advanced entry");
@@ -627,79 +627,79 @@ _Static_assert(sizeof dt_adv_notes / sizeof dt_adv_notes[0] == A_COUNT, "one not
 // Help pages: '#' starts a heading line, '\n' a new paragraph
 static const char *dt_help_text(uint8_t view) {
   switch (view) {
-  case V_ADV:      return "#ADVANCED\nThe screens here go further than SWR: the Smith chart and R + jX across the band, each with a marker, and Coax Test for a cable's impedance.\n"
+  case V_ADV:      return "#GELİŞMİŞ\nBuradaki ekranlar SWR'den ileri gider: Smith grafiği ve bant boyunca R + jX, her biri işaretçili, ve kablo empedansı için Koaks Testi.\n"
 #ifdef DT_S21
-                          "#PORT 2\nLoss / Gain, Filter Check and Choke Check measure what gets from PORT 1 to PORT 2. They need the THRU step of the calibration, and ask for it.\n"
+                          "#PORT 2\nKayıp / Kazanç, Filtre Kontrolü ve Şok Kontrolü PORT 1'den PORT 2'ye ne geçtiğini ölçer. Kalibrasyonun THRU adımını ister ve gerekir.\n"
 #endif
-                          "Nothing here is needed to check an antenna. Antenna Check does that. Hold the push, or press MENU, to return to the main menu.";
+                          "Anten kontrolü için buradan bir şey gerekmez; onu Anten Kontrolü yapar. Orta tuşu basılı tutarak veya MENÜ'ye basarak ana menüye dönün.";
   case V_MENU:     return
 #ifdef DT_FV2
-                          "#GETTING AROUND\nThe left and right keys move (hold one to keep going), the middle key opens. Hold the middle key to go back. Where a screen says jog, it means those keys.\n"
-                          "You can also tap rows and the keys along the bottom. Tap a title with a ? for its help page.\n"
+                          "#GEZİNME\nSol ve sağ tuşlar ilerler (basılı tutunca devam eder), orta tuş açar. Geri dönmek için orta tuşu basılı tutun. Ekranda kadran yazıyorsa bu tuşlar kastedilir.\n"
+                          "Satırlara ve alttaki tuşlara da dokunabilirsiniz. ? olan başlığa dokunun: yardımı açılır.\n"
 #else
-                          "#GETTING AROUND\nRoll the jog to move (hold it to keep going), push it to open. Hold the push to go back. You can also tap rows and the keys along the bottom. Tap a title with a ? for its help page.\n"
+                          "#GEZİNME\nKadranı çevirerek ilerleyin (basılı tutunca sürer), basarak açın. Geri dönmek için basılı tutun. Satırlara ve alttaki tuşlara da dokunun. ? başlığa dokunun: yardımı açar.\n"
 #endif
 #ifdef DT_V2
-                          "#FIRST TIME\nCalibrate once per range with the OPEN, SHORT and LOAD from the box. Until then no reading can be trusted.";
+                          "#İLK KEZ\nHer aralığı kutudaki OPEN, SHORT ve LOAD ile bir kez kalibre edin. O zamana kadar hiçbir okumaya güvenilmez.";
 #else
-                          "#FIRST TIME\nCalibrate once per range with the OPEN, SHORT and LOAD from the box. Until then the built-in STARTER calibrations give rough readings.";
+                          "#İLK KEZ\nHer aralığı kutudaki OPEN, SHORT ve LOAD ile bir kez kalibre edin. O zamana kadar yerleşik BAŞLANGIÇ kalibrasyonları kaba okuma verir.";
 #endif
-  // (a paragraph must stay under 200 characters, and a page must fit above the keys: the simulator checks both)
-  case V_CHECK:    return "#ANTENNA CHECK\nThe big number is the SWR at your TARGET, rated GOOD / OK / HIGH and with up to five squares. BEST SWR is the lowest point of the sweep and where it is.\n"
-                          "#TARGET AND MODE\nMODE is what you'll use the band for (CW, DIGITAL, SSB, AM, FM). TARGET moves to the middle of that part of the band plan for your ITU region (Settings).\n"
+  case V_CHECK:    return "#ANTEN KONTROLÜ\nBüyük sayı HEDEF'teki SWR'dir; İYİ / UYGUN / YÜKSEK ve beşe kadar kare. EN İYİ SWR taramanın en düşük noktası ve yeridir.\n"
+                          "#HEDEF VE MOD\nMOD, bandı ne için kullanacağınızdır (CW, DİJİTAL, SSB, AM, FM). HEDEF, ITU bölgenizde (Ayarlar) o bölümün ortasına gider.\n"
 #ifdef DT_CUSTOM_RANGE
-                          "Push the jog or tap MODE for the next mode. Roll the jog to nudge the TARGET, or tap it to type any frequency, in this band or not. RESET puts it back.\n"
+                          "Kadrana basın/MOD'a dokunun: sonraki mod. HEDEF için kadranı çevirin ya da yazmak için dokunun; bant içi ya da dışı. SIFIRLA geri alır.\n"
 #else
-                          "Push the jog or tap MODE for the next mode. Roll the jog to nudge the TARGET, or tap it to type an exact frequency; RESET there puts it back.\n"
+                          "Kadrana basın veya MOD'a dokunun: sonraki mod. HEDEF'i kaydırmak için kadranı çevirin ya da tam bir frekans yazmak için ona dokunun; SIFIRLA eski haline getirir.\n"
 #endif
-                          "#TRIMMING\nSHORTEN: the dip is below your target, so the antenna is too long. LENGTHEN: it is too short.\n"
-                          "#KEYS\nThe arrows step bands, BAND opens the list, SAVE keeps the result to compare later.";
-  case V_MULTI:    return "#MULTI-BAND SCAN\nSweeps every band of a group, one at a time, and shows the best SWR and its frequency in each. Good for fan dipoles, EFHWs and verticals.\nGROUP picks HF, VHF/UHF, LoRa or other services. Select a band to open it in Antenna Check.";
-  case V_COAXT:    return "#COAX TEST\nMeasures a cable's impedance (Z0) and, if you know its real length, its velocity factor (VF). Handy for unmarked coax and home-made lines.\n"
-                          "Measure with the far end open, then shorted: Z0 = square root of (Z open x Z short), so it needs no length or VF. Needs the HF calibration (and VHF/UHF for short cables).\n"
-                          "USE VF saves the measured VF as Cable Check's custom VF.";
-  case V_TUNE:     return "#TUNE MODE\nOne frequency, measured live: for adjusting a tuner, a matching network or a whip while you watch.\n"
-                          "FREQ (or tap the frequency) to type one in. The jog and " MINUS " / + move it by the STEP. The white line on the meter is the best SWR seen since you arrived.";
-  case V_CABLE:    return "#CABLE CHECK\nConnect the coax to PORT 1 with the far end open (nothing on it). Press COAX, tap a cable or press CUSTOM, then press MEASURE.\n"
-                          "Length comes from the coax's velocity factor, so the right type matters.\n"
-                          "Loss is one way through the whole run: on the band you last used, and for every band under TABLE. The LoRa rows need a LoRa / 33cm calibration.\n"
-                          "If the far end reads as a SHORT, the length shown is the distance to it: look for a short or a crushed spot there.";
+                          "#KISALTMA\nKISALT: dip hedefinizin altında, yani anten çok uzun. UZAT: çok kısa.\n"
+                          "#TUŞLAR\nOklar bantları değiştirir, BANT listeyi açar, KAYDET sonucu sonra karşılaştırmak için saklar.";
+  case V_MULTI:    return "#ÇOKLU BANT TARAMA\nBir gruptaki her bandı tek tek tarar ve her birinde en iyi SWR ile frekansını gösterir. Fan dipol, EFHW ve dikey antenler için iyi.\nGRUP HF, VHF/UHF, LoRa veya diğer servisleri seçer. Anten Kontrolü'nde açmak için bir bant seçin.";
+  case V_COAXT:    return "#KOAKS TESTİ\nBir kablonun empedansını (Z0) ve gerçek uzunluğunu biliyorsanız hız faktörünü (VF) ölçer. Etiketsiz koaksiyeller ve ev yapımı hatlar için kullanışlı.\n"
+                          "Uzak uç açıkken, sonra kısa devrede ölçün: Z0 = karekök(Z açık x Z kısa), böylece uzunluk veya VF gerekmez. HF kalibrasyonu gerekir (kısa kablolar için VHF/UHF de).\n"
+                          "VF KULLAN ölçülen VF'yi Kablo Kontrolü'nün özel VF'si olarak kaydeder.";
+  case V_TUNE:     return "#AKORT MODU\nTek frekans, canlı ölçülür: bir akort cihazı, eşleme devresi veya whip anteni izlerken ayarlamak için.\n"
+                          "FREKANS (veya frekansa dokunun) ile yazın. Kadran ve " MINUS " / + onu ADIM kadar kaydırır. Ölçerdeki beyaz çizgi geldiğinizden beri görülen en iyi SWR'dir.";
+  case V_CABLE:    return "#KABLO KONTROLÜ\nKoaksiyeli PORT 1'e bağlayın, uzak uç açık olsun (üstünde bir şey olmasın). KOAKS'a basın, kablo seçin veya ÖZEL'e basın, sonra ÖLÇ.\n"
+                          "Uzunluk koaksiyelin hız faktörüne bağlıdır, bu yüzden doğru tür önemlidir.\n"
+                          "Kayıp tüm hat boyunca tek yönlüdür: en son kullandığınız bantta ve TABLO altındaki her bantta. LoRa satırları için LoRa / 33cm kalibrasyonu gerekir.\n"
+                          "Uzak uç SHORT okunursa gösterilen uzunluk ona olan mesafedir: orada kısa devre veya ezik arayın.";
 #ifdef DT_S21
-  case V_FILTER:   return "#FILTER CHECK\nConnect the filter between PORT 1 and PORT 2 with two cables and press MEASURE. Pick the band the filter is for first (Antenna Check, BAND).\n"
-                          "It says what kind of filter it is, how much it loses on your band, where it passes (down 3 dB at the edges) and what it does at half, twice and three times your frequency.\n"
-                          "CHART shows the whole curve.\n"
-                          "#THRU\nThe ports must be calibrated together once: join PORT 1 to PORT 2 with the cables you will use, without the filter. THRU asks for it.";
-  case V_CHOKE:    return "#CHOKE CHECK\nHow much a common-mode choke blocks on each band, 160m to 10m on HF ALL and 6m and 2m on VHF/UHF. More dB down is better: 30 dB is about 3 k" OHM ", a good choke.\n"
-                          "#CONNECTING IT\nThe signal must go through the SHIELD, not the inside of the coax. Join the shield at one end of the choke to the center pin of PORT 1, and the shield at the other end to the center pin of PORT 2.\n"
-                          "Two short clip leads will do. For a choke wound with two wires, join both wires together at each end.\n"
+  case V_FILTER:   return "#FİLTRE KONTROLÜ\nFiltreyi iki kabloyla PORT 1 ile PORT 2 arasına bağlayın ve ÖLÇ'e basın. Önce filtrenin ait olduğu bandı seçin (Anten Kontrolü, BANT).\n"
+                          "Filtrenin türünü, bandınızda ne kadar kaybettiğini, nerede geçirdiğini (kenarlarda 3 dB aşağı) ve frekansınızın yarısı, iki ve üç katında ne yaptığını söyler.\n"
+                          "GRAFİK tüm eğriyi gösterir.\n"
+                          "#THRU\nPortlar bir kez birlikte kalibre edilmelidir: kullanacağınız kablolarla PORT 1'i PORT 2'ye filtre olmadan bağlayın. THRU onu ister.";
+  case V_CHOKE:    return "#ŞOK KONTROLÜ\nOrtak mod bir şokun her bantta ne kadar engellediği: HF TÜMÜ'nde 160m-10m, VHF/UHF'de 6m ve 2m. Daha fazla dB düşüş daha iyidir: 30 dB yaklaşık 3 k" OHM ", iyi bir şok.\n"
+                          "#BAĞLANTI\nSinyal koaksiyelin içinden değil, EKRANDAN geçmelidir. Şokun bir ucundaki ekranı PORT 1'in merkez pinine, diğer ucundaki ekranı PORT 2'nin merkez pinine bağlayın.\n"
+                          "İki kısa bağlantı kablosu yeter. İki telle sarılmış bir şokta her iki teli her uçta birleştirin.\n"
 #ifdef DT_CHOKE_JIG
-                          "#6M AND 2M\nOn 6m and 2m the leads are part of what is measured. MEASURE there reads them first: joined, then parted.\n"
+                          "#6M VE 2M\n6m ve 2m'de uçlar ölçülen şeyin parçasıdır. Orada ÖLÇ önce onları okur: birleşik, sonra ayrık.\n"
 #endif
-                          "Select a band to see its curve in Loss / Gain.";
+                          "Eğrisini Kayıp / Kazanç'ta görmek için bir bant seçin.";
 #endif
   case V_CHART:
 #ifdef DT_S21
     if (U.chart == DT_CHART_LOSS)
-                   return "#LOSS / GAIN\nWhat gets from PORT 1 to PORT 2, in dB: 0 is everything, " MINUS "20 is a hundredth of the power. Above 0 is gain. For filters, attenuators, cable loss and chokes.\n"
-                          "Roll the jog to move the marker or tap the chart. WIDE shows from a third of the band's frequency to three times it, BAND the band itself. FILTER reads the curve for you.\n"
-                          "#THRU\nThe ports must be calibrated together once: join PORT 1 to PORT 2 with the cables you will use, and nothing between. THRU asks for it.\n"
-                          "The H4 cannot tell less than about " MINUS "60 dB from nothing (less above 300 MHz).";
+                   return "#KAYIP / KAZANÇ\nPORT 1'den PORT 2'ye ne geçtiği, dB: 0 her şey demek, " MINUS "20 gücün yüzde biri. 0 üstü kazançtır. Filtreler, zayıflatıcılar, kablo kaybı ve şoklar için.\n"
+                          "İşaretçiyi taşımak için kadranı çevirin veya grafiğe dokunun. GENİŞ, bandın frekansının üçte birinden üç katına kadar; BANT bandın kendisini gösterir. FİLTRE eğriyi okur.\n"
+                          "#THRU\nPortlar bir kez birlikte kalibre edilmelidir: kullanacağınız kablolarla PORT 1'i PORT 2'ye, arada hiçbir şey olmadan bağlayın. THRU onu ister.\n"
+                          "H4, hiç yoktan yaklaşık " MINUS "60 dB'den azını ayırt edemez (300 MHz üstünde daha az).";
 #endif
-                   return "#CHARTS\nSWR, Smith and R + jX across the band. Roll the jog to move the marker or tap the chart; its readings are at the top.\nPush the jog or press CHART for the next chart. The arrows step bands.\n"
-                          "On the Smith chart the green circle is SWR 2:1: inside it is under 2.";
-  case V_SAVED:    return "#SAVED RESULTS\nResults you saved in Antenna Check. Select one to lay its curve under a live sweep and see what your last change did.";
+                   return "#GRAFİKLER\nBant boyunca SWR, Smith ve R + jX. İşaretçiyi taşımak için kadranı çevirin veya grafiğe dokunun; okumalar üsttedir.\n"
+                          "Sonraki grafik için kadrana basın veya GRAFİK'e basın. Oklar bantları değiştirir.\n"
+                          "Smith grafiğinde yeşil daire SWR 2:1'dir: içi 2'nin altıdır.";
+  case V_SAVED:    return "#KAYITLI SONUÇLAR\nAnten Kontrolü'nde kaydettiğiniz sonuçlar. Son değişikliğin ne yaptığını görmek için birini seçip eğrisini canlı taramanın altına koyun.";
 #ifdef DT_CUSTOM_RANGE
-  case V_CUSTOM:   return "#CUSTOM RANGE\nA band of your own, for a frequency that is not in the lists. Tap Start and End to type them, then Use this range.\n"
-                          "Antenna Check, the charts and Tune Mode then work on it, and the sweep shows exactly what you typed.\n"
-                          "#CALIBRATION\nIt uses a calibration that covers the whole range. If none does, Calibrate opens, with This band only for just this range.\n"
-                          "Or calibrate Everything once: any range from 1.5 to 1000 MHz then opens without that, with rough readings.\n"
-                          "One range is kept, also when the unit is off. In Antenna Check the arrows step to the amateur band above or below it.";
+  case V_CUSTOM:   return "#ÖZEL ARALIK\nListelerde olmayan bir frekans için kendi bandınız. Başlangıç ve Bitiş'e dokunup yazın, sonra Bu aralığı kullan.\n"
+                          "Anten Kontrolü, grafikler ve Akort Modu sonra bunun üzerinde çalışır; tarama tam yazdığınızı gösterir.\n"
+                          "#KALİBRASYON\nTüm aralığı kapsayan bir kalibrasyon kullanır. Hiçbiri kapsamıyorsa Kalibrasyon açılır; yalnız bu aralık için Sadece bu bant vardır.\n"
+                          "Ya da Tümü'nü bir kez kalibre edin: 1.5-1000 MHz arası her aralık o zaman kaba okumayla, onsuz açılır.\n"
+                          "Bir aralık saklanır, cihaz kapalıyken de. Anten Kontrolü'nde oklar onun üstündeki veya altındaki amatör banda geçer.";
 #endif
-  case V_SETTINGS: return "#SETTINGS\nReference 75 " OHM " is for TV coax and 75 " OHM " antennas: SWR and the Smith chart are worked out against 75 " OHM ". Calibrate with your normal 50 " OHM " LOAD as usual.\n"
-                          "#ITU REGION\nPicks the IARU band plan for Antenna Check MODE targets and for band edges that differ by region (40m, 80m, 160m, 2m, 70cm). Region 2 is the Americas default.\n"
-                          "#TOUCH CALIBRATION\nUse the stylus or a fingernail, not a fingertip, or taps land a little off.\n"
+  case V_SETTINGS: return "#AYARLAR\nReferans 75 " OHM " TV koaksiyeli ve 75 " OHM " antenler içindir: SWR ve Smith grafiği 75 " OHM " üzerinden hesaplanır. Her zamanki gibi 50 " OHM " LOAD ile kalibre edin.\n"
+                          "#ITU BÖLGESİ\nAnten Kontrolü MOD hedefleri ve bölgeye göre değişen bant kenarları (40m, 80m, 160m, 2m, 70cm) için IARU bant planını seçer. Varsayılan Bölge 2, Amerika'dır.\n"
+                          "#DOKUNMATİK AYAR\nParmak ucu değil, kalem veya tırnak kullanın; yoksa dokunuşlar biraz kayar.\n"
 #ifndef DT_V2
-                          "#SD CARD\nBack up to SD copies every calibration to the card's DIPSTICK folder."
+                          "#SD KART\nSD'ye yedekleme her kalibrasyonu karttaki DIPSTICK klasörüne kopyalar."
 #endif
                           ;
   }
@@ -744,37 +744,37 @@ static void dt_build_model(void) {
   M.help = dt_help_text(U.view) != NULL;
   switch (U.view) {
   case V_HELP:
-    M.screen = DT_SCR_HELP; M.title = "HELP";
+    M.screen = DT_SCR_HELP; M.title = "YARDIM";
     M.note = dt_help_text(U.help_from);
     M.help = 0;
 #if DT_SMALL
-    {                                              // 2.8": the text comes in pages, MORE turns them
-      static char t[] = "HELP 1/1";
+    {                                              // 2.8": the text comes in pages, DAHA turns them
+      static char t[] = "YARDIM 1/1";
       int n = dt_help_pages(M.note);
-      if (n > 1) { t[5] = (char)('1' + U.sel); t[7] = (char)('0' + n); M.title = t; }
-      dt_set_keys("BACK", n > 1 ? "MORE" : NULL, NULL, NULL);
+      if (n > 1) { t[7] = (char)('1' + U.sel); t[9] = (char)('0' + n); M.title = t; }
+      dt_set_keys("GERİ", n > 1 ? "DAHA" : NULL, NULL, NULL);
     }
 #else
-    dt_set_keys("BACK", NULL, NULL, NULL);
+    dt_set_keys("GERİ", NULL, NULL, NULL);
 #endif
     break;
   case V_MENU: {
-    static const char *const labels[M_COUNT] = {"Antenna Check", "Multi-band Scan", "Tune Mode", "SWR Chart", "Cable Check",
-                                                "Saved Results", "Calibrate", "Advanced", "Settings"};
+    static const char *const labels[M_COUNT] = {"Anten Kontrolü", "Çoklu Bant Tarama", "Akort Modu", "SWR Grafiği", "Kablo Kontrolü",
+                                                "Kayıtlı Sonuçlar", "Kalibrasyon", "Gelişmiş", "Ayarlar"};
     bool any_cal = dt_own_cal();                   // starters alone still say START HERE
-    M.screen = DT_SCR_MENU; M.title = "MAIN MENU"; M.numbered = 1;
+    M.screen = DT_SCR_MENU; M.title = "ANA MENÜ"; M.numbered = 1;
     M.cal = dt_cal_state();
     for (int i = 0; i < M_COUNT; i++) M.items[i].label = labels[i];
     M.items[M_CHECK].value = dt_band >= 0 ? dt_bands[dt_band].name : NULL;
     M.items[M_MULTI].value = dt_groups[U.multi_group].name;
-    M.items[M_TUNE].value = "one freq";
-    M.items[M_CABLE].value = dt_vf_on() ? "Custom" : dt_coax[DT_COAX_IDX].name;
+    M.items[M_TUNE].value = "tek frekans";
+    M.items[M_CABLE].value = dt_vf_on() ? "Özel" : dt_coax[DT_COAX_IDX].name;
     { static char cnt[10]; int n = dt_saved_count();
-      if (n) { char *p = dt_fmt_uint(cnt, n); strcpy(p, " saved"); M.items[M_SAVED].value = cnt; }
-      else M.items[M_SAVED].value = "none"; }
+      if (n) { char *p = dt_fmt_uint(cnt, n); strcpy(p, " kayıt"); M.items[M_SAVED].value = cnt; }
+      else M.items[M_SAVED].value = "yok"; }
     M.items[M_SWR].value = dt_band >= 0 ? dt_bands[dt_band].name : NULL;
-    M.items[M_ADV].value = "charts, coax";
-    M.items[M_CAL].value = !any_cal ? "START HERE" : dt_cal_state() == 1 ? "OK" : "NEEDED";
+    M.items[M_ADV].value = "grafik, koaks";
+    M.items[M_CAL].value = !any_cal ? "BURADAN BAŞLA" : dt_cal_state() == 1 ? "HAZIR" : "GEREKLİ";
     M.items[M_CAL].value_good = any_cal && dt_cal_state() == 1;
     M.items[M_CAL].value_warn = !M.items[M_CAL].value_good;
     M.n_items = M_COUNT;
@@ -782,31 +782,31 @@ static void dt_build_model(void) {
     if (dt_owner[0]) M.owner = dt_owner;
 #endif
     M.note = !any_cal ? (dt_any_cal_slot() >= 0
-                          ? "Starter calibrations let you measure now, roughly. Calibrate with your kit for real accuracy: about a minute per range."
-                          : "No calibration saved yet. Start with Calibrate: it takes about a minute and you only do it once.")
+                          ? "Başlangıç kalibrasyonları şimdi kabaca ölçmenizi sağlar. Gerçek doğruluk için kitinizle kalibre edin: aralık başına yaklaşık bir dakika."
+                          : "Henüz kayıtlı kalibrasyon yok. Kalibrasyon ile başlayın: yaklaşık bir dakika sürer ve yalnızca bir kez yapılır.")
                       : dt_menu_notes[U.sel < M_COUNT ? U.sel : 0];
-    dt_set_keys("BACK", "UP", "DOWN", "OPEN");
+    dt_set_keys("GERİ", "YUKARI", "AŞAĞI", "AÇ");
     break;
   }
   case V_ADV: {
 #ifdef DT_S21
-    static const char *const labels[A_COUNT] = {"Smith Chart", "R + jX Chart", "Coax Test", "Loss / Gain", "Filter Check", "Choke Check"};
+    static const char *const labels[A_COUNT] = {"Smith Grafiği", "R + jX Grafiği", "Koaks Testi", "Kayıp / Kazanç", "Filtre Kontrolü", "Şok Kontrolü"};
     M.items[A_LOSS].value = M.items[A_FILTER].value = M.items[A_CHOKE].value = "PORT 2";
 #else
-    static const char *const labels[A_COUNT] = {"Smith Chart", "R + jX Chart", "Coax Test"};
+    static const char *const labels[A_COUNT] = {"Smith Grafiği", "R + jX Grafiği", "Koaks Testi"};
 #endif
-    M.screen = DT_SCR_MENU; M.title = "ADVANCED"; M.numbered = 1;
+    M.screen = DT_SCR_MENU; M.title = "GELİŞMİŞ"; M.numbered = 1;
     M.cal = dt_cal_state();
     for (int i = 0; i < A_COUNT; i++) M.items[i].label = labels[i];
     M.items[A_SMITH].value = M.items[A_RX].value = dt_band >= 0 ? dt_bands[dt_band].name : NULL;
     M.items[A_COAXT].value = "Z0, VF";
     M.n_items = A_COUNT;
     M.note = dt_adv_notes[U.sel < A_COUNT ? U.sel : 0];
-    dt_set_keys("MENU", "UP", "DOWN", "OPEN");
+    dt_set_keys("MENÜ", "YUKARI", "AŞAĞI", "AÇ");
     break;
   }
   case V_CHECK: {
-    M.screen = DT_SCR_CHECK; M.title = "ANTENNA CHECK";
+    M.screen = DT_SCR_CHECK; M.title = "ANTEN KONTROLÜ";
     M.band = dt_band >= 0 ? dt_bands[dt_band].name : NULL;
     M.cal = dt_cal_state();
     M.uncal = !dt_cal_ok();
@@ -816,13 +816,13 @@ static void dt_build_model(void) {
     // A result saved on the custom range belongs to the range it was swept on, not to whatever is typed now
     if (ref && dt_band == DT_BAND_CUSTOM && (ref->f0 != frequency0 || ref->f1 != frequency1)) { ref = NULL; U.cmp_seq = 0; }
 #endif
-    dt_set_keys("MENU", DT_KEY_DOWN, ref ? "CLEAR" : "BAND", DT_KEY_UP);
-    M.keys[4] = M.uncal ? "CAL" : "SAVE";
+    dt_set_keys("MENÜ", DT_KEY_DOWN, ref ? "SİL" : "BANT", DT_KEY_UP);
+    M.keys[4] = M.uncal ? "KAL" : "KAYDET";
     if (ref) {
       static char title[16], lbl[24];          // "COMPARE #65535"
-      strcpy(title, "COMPARE #"); dt_fmt_uint(title + 9, ref->seq);
+      strcpy(title, "KIYASLA #"); dt_fmt_uint(title + 9, ref->seq);
       M.title = title;
-      strcpy(lbl, "was "); dt_saved_text(lbl + 4, ref);
+      strcpy(lbl, "önce "); dt_saved_text(lbl + 6, ref);
       M.ref_curve = ref->curve; M.ref_n = ref->curve_n; M.ref_f0 = ref->f0; M.ref_f1 = ref->f1; M.ref_label = lbl;
     }
     M.f0 = frequency0; M.f1 = frequency1;
@@ -844,14 +844,14 @@ static void dt_build_model(void) {
   }
   case V_MULTI: {
     int first = dt_groups[U.multi_group].first;
-    M.screen = DT_SCR_LIST; M.title = "MULTI-BAND SCAN";
+    M.screen = DT_SCR_LIST; M.title = "ÇOKLU BANT TARAMA";
     for (int i = 0; i < U.multi_n; i++) {
       M.items[i].label = dt_bands[first + i].name;
       char *t = dt_multi_txt[i];
       switch (U.multi_state[i]) {
         case 1: {
           if (!(U.multi_swr[i] < 5.0f)) {                  // no usable dip in this band
-            M.items[i].value = "HIGH"; M.items[i].value_warn = 1;
+            M.items[i].value = "YÜKSEK"; M.items[i].value_warn = 1;
             break;
           }
           char *p = dt_fmt_fixed(t, U.multi_swr[i], 2);
@@ -863,33 +863,33 @@ static void dt_build_model(void) {
           M.items[i].stars = dt_stars(U.multi_swr[i]);
           break;
         }
-        case 2: M.items[i].value = "NO CAL"; M.items[i].value_warn = 1; break;
-        case 3: M.items[i].value = "scanning..."; break;
+        case 2: M.items[i].value = "KAL YOK"; M.items[i].value_warn = 1; break;
+        case 3: M.items[i].value = "taranıyor..."; break;
         default: M.items[i].value = "-"; break;
       }
     }
     M.n_items = U.multi_n;
-    M.note = U.multi_busy ? "Scanning, one band at a time..." :
-             "Best SWR and its frequency in MHz. Select a band to tune it. GROUP picks HF, VHF/UHF, LoRa or other.";
-    dt_set_keys("MENU", "GROUP", "SCAN", "OPEN");
+    M.note = U.multi_busy ? "Bant bant taranıyor..." :
+             "En iyi SWR ve MHz cinsinden frekansı. Ayarlamak için bir bant seçin. GRUP HF, VHF/UHF, LoRa veya diğerini seçer.";
+    dt_set_keys("MENÜ", "GRUP", "TARA", "AÇ");
     break;
   }
   case V_GROUPS:
-    M.screen = DT_SCR_LIST; M.title = "BANDS";
+    M.screen = DT_SCR_LIST; M.title = "BANTLAR";
     for (int i = 0; i < DT_GROUPS; i++) { M.items[i].label = dt_groups[i].name; M.items[i].value = dt_groups[i].span; }
     M.n_items = DT_GROUPS;
-    M.note = "Pick a group, then a band. Bands without a calibration go straight to the calibration steps.";
+    M.note = "Bir grup, sonra bir bant seçin. Kalibrasyonu olmayan bantlar doğrudan kalibrasyon adımlarına gider.";
 #ifdef DT_CUSTOM_RANGE
     { static char span[28];                        // "1234.567-1234.567 MHz"
-      M.items[DT_GROUPS].label = "Custom range";
+      M.items[DT_GROUPS].label = "Özel aralık";
       if (dt_custom_hi) {
         char *t = dt_fmt_mhz3(span, dt_custom_lo); *t++ = '\x83'; strcpy(dt_fmt_mhz3(t, dt_custom_hi), " MHz");
         M.items[DT_GROUPS].value = span;
-      } else M.items[DT_GROUPS].value = "type your own";
+      } else M.items[DT_GROUPS].value = "kendin gir";
       M.n_items = DT_GROUPS + 1;
-      M.note = "Pick a group, then a band, or type a range of your own. Bands without a calibration go straight to the calibration steps."; }
+      M.note = "Bir grup, sonra bir bant ya da kendi aralığınızı yazın. Kalibrasyonu olmayan bantlar doğrudan kalibrasyon adımlarına gider."; }
 #endif
-    dt_set_keys(dt_band >= 0 ? "BACK" : "MENU", "UP", "DOWN", "SELECT");
+    dt_set_keys(dt_band >= 0 ? "GERİ" : "MENÜ", "YUKARI", "AŞAĞI", "SEÇ");
     break;
   case V_BANDS: {
     M.screen = DT_SCR_LIST; M.title = dt_groups[U.group].name;
@@ -897,53 +897,53 @@ static void dt_build_model(void) {
     for (int i = 0; i < n && i < DT_LIST_MAX; i++) {
       int slot = dt_band_cal_slot(first + i);
       M.items[i].label = dt_bands[first + i].name;
-      M.items[i].value = slot >= 0 ? dt_cal_label(slot, first + i) : "NO CAL";
+      M.items[i].value = slot >= 0 ? dt_cal_label(slot, first + i) : "KAL YOK";
       M.items[i].value_warn = slot < 0;
     }
     M.n_items = n;
-    dt_set_keys("BACK", "UP", "DOWN", "SELECT");
+    dt_set_keys("GERİ", "YUKARI", "AŞAĞI", "SEÇ");
     break;
   }
   case V_CAL_SETUP:
-    M.screen = DT_SCR_LIST; M.title = "CALIBRATE"; M.cal = dt_cal_state();
+    M.screen = DT_SCR_LIST; M.title = "KALİBRASYON"; M.cal = dt_cal_state();
     for (int i = 0; i < DT_CAL_PRESETS; i++) M.items[i].value = dt_cal_ranges[i].span;
-    M.items[0].label = "HF all bands"; M.items[1].label = "VHF / UHF"; M.items[2].label = "LoRa / 33cm";
+    M.items[0].label = "HF tüm bantlar"; M.items[1].label = "VHF / UHF"; M.items[2].label = "LoRa / 33cm";
 #ifdef DT_V2
 #ifdef DT_F1
-    M.items[3].label = "1 to 1.3 GHz";
+    M.items[3].label = "1 - 1.3 GHz";
 #else
-    M.items[3].label = "1 to 3 GHz";
+    M.items[3].label = "1 - 3 GHz";
 #endif
 #endif
     M.n_items = DT_CAL_PRESETS;
-    if (dt_band >= 0) { M.items[DT_CAL_PRESETS].label = "This band only"; M.items[DT_CAL_PRESETS].value = dt_bands[dt_band].name; M.n_items = DT_CAL_PRESETS + 1; }
-    M.note = "You need the OPEN, SHORT and LOAD from the kit. Takes about a minute, and every band in the range is then ready to measure.";
+    if (dt_band >= 0) { M.items[DT_CAL_PRESETS].label = "Sadece bu bant"; M.items[DT_CAL_PRESETS].value = dt_bands[dt_band].name; M.n_items = DT_CAL_PRESETS + 1; }
+    M.note = "Kitten OPEN, SHORT ve LOAD gerekir. Yaklaşık bir dakika sürer ve aralıktaki her bant sonra ölçüme hazır olur.";
 #ifdef DT_CAL_EVERYTHING
-    M.items[DT_CAL_WIDE].label = "Everything";
+    M.items[DT_CAL_WIDE].label = "Tümü";
     if (U.sel == DT_CAL_WIDE)
-      M.note = "One rough calibration from 1.5 to 1000 MHz. DipStick uses it only where none of the others reaches, so custom ranges open without calibrating.";
+      M.note = "1.5-1000 MHz arası tek kaba kalibrasyon. DipStick onu yalnız başka hiçbiri yetmediğinde kullanır; özel aralıklar kalibre etmeden açılır.";
     // What is already done: a range calibrated on this unit shows in green, and the note says so
     // for the highlighted one. This band only: when the band has a calibration of its own.
     for (int i = 0; i < M.n_items; i++) {
-      if (U.cal_armed && i == U.sel) continue;       // this row is asking to replace something: "press again"
+      if (U.cal_armed && i == U.sel) continue;       // this row is asking to replace something: "tekrar bas"
       if (dt_cal_row_slot(i) < 0) continue;
       M.items[i].value_good = 1;
       if (U.sel == i)
-        M.note = i == DT_CAL_WIDE ? "Calibrated on this unit. DipStick uses it only where none of the others reaches."
-                                  : "Calibrated on this unit. Do it again after you change cables or adapters.";
+        M.note = i == DT_CAL_WIDE ? "Bu cihazda kalibre. DipStick onu yalnız başka hiçbiri yetmediğinde kullanır."
+                                  : "Bu cihazda kalibre. Kablo veya adaptör değiştirince tekrar yapın.";
     }
 #endif
     if (U.cal_armed) {                             // dt_cal_start(): another band uses the calibration it would replace
-      M.items[U.sel].value = "press again"; M.items[U.sel].value_warn = 1;
+      M.items[U.sel].value = "tekrar bas"; M.items[U.sel].value_warn = 1;
       M.note = dt_cal_warn;
     }
-    dt_set_keys("MENU", "UP", "DOWN", "START");
+    dt_set_keys("MENÜ", "YUKARI", "AŞAĞI", "BAŞLAT");
 #ifdef DT_CAL_EVERYTHING
     if (!U.cal_armed && dt_cal_row_slot(U.sel) >= 0) {   // a calibration to remove: CLEAR, twice
-      M.keys[3] = "CLEAR"; M.keys[4] = "START";
+      M.keys[3] = "SİL"; M.keys[4] = "BAŞLAT";
       if (U.clr_armed) {
-        M.items[U.sel].value = "press again"; M.items[U.sel].value_warn = 1; M.items[U.sel].value_good = 0;
-        M.note = "CLEAR again removes this calibration. What used it then uses the next one that covers it.";
+        M.items[U.sel].value = "tekrar bas"; M.items[U.sel].value_warn = 1; M.items[U.sel].value_good = 0;
+        M.note = "SİL'i tekrar basmak bu kalibrasyonu kaldırır. Onu kullanan bant, kapsayan sonraki kalibrasyonu kullanır.";
       }
     }
 #endif
@@ -957,18 +957,18 @@ static void dt_build_model(void) {
       M.cal_thru = 1;
       // After the three steps it can be skipped. Opened from a PORT 2 screen there is nothing to
       // skip: the way out is one step back, and says so
-      dt_set_keys(U.thru_ret ? "BACK" : "SKIP", U.cal_busy ? "MEASURING" : U.cal_warn ? "MEASURE AGAIN" : "MEASURE", NULL, NULL);
+      dt_set_keys(U.thru_ret ? "GERİ" : "ATLA", U.cal_busy ? "ÖLÇÜLÜYOR" : U.cal_warn ? "TEKRAR ÖLÇ" : "ÖLÇ", NULL, NULL);
       break;
     }
 #endif
-    if (U.cal_busy)      dt_set_keys("BACK", "MEASURING", NULL, NULL);
-    else if (U.cal_warn == 5) dt_set_keys("BACK", "REDO OPEN", NULL, NULL);
-    else if (U.cal_warn == 4) dt_set_keys("BACK", "IGNORE", "REDO OPEN", NULL);
-    else if (U.cal_warn) dt_set_keys("BACK", "IGNORE", "MEASURE AGAIN", NULL);
-    else                 dt_set_keys("BACK", "MEASURE", NULL, NULL);
+    if (U.cal_busy)      dt_set_keys("GERİ", "ÖLÇÜLÜYOR", NULL, NULL);
+    else if (U.cal_warn == 5) dt_set_keys("GERİ", "OPEN YENİLE", NULL, NULL);
+    else if (U.cal_warn == 4) dt_set_keys("GERİ", "YOK SAY", "OPEN YENİLE", NULL);
+    else if (U.cal_warn) dt_set_keys("GERİ", "YOK SAY", "TEKRAR ÖLÇ", NULL);
+    else                 dt_set_keys("GERİ", "ÖLÇ", NULL, NULL);
     break;
   case V_CAL_DONE: {
-    M.screen = DT_SCR_CAL_DONE; M.title = "CALIBRATE"; M.cal = 1; M.cal_save_bad = U.cal_save_bad;
+    M.screen = DT_SCR_CAL_DONE; M.title = "KALİBRASYON"; M.cal = 1; M.cal_save_bad = U.cal_save_bad;
 #ifdef DT_S21
     M.cal_thru = (cal_status & CALSTAT_ET) != 0;
 #endif
@@ -995,65 +995,65 @@ static void dt_build_model(void) {
       M.cal_bands = span;
     } else M.cal_bands = "-";
 #ifdef DT_CAL_EVERYTHING
-    if (U.cal_range == DT_CAL_WIDE) { M.cal_rough = 1; M.cal_band_n = 0; M.cal_bands = "any, roughly"; }
+    if (U.cal_range == DT_CAL_WIDE) { M.cal_rough = 1; M.cal_band_n = 0; M.cal_bands = "her bant, kaba"; }
 #endif
     M.key_wide_last = 1;
-    dt_set_keys("MENU", "REDO", "ANTENNA CHECK", NULL);
+    dt_set_keys("MENÜ", "TEKRAR", "ANTEN KONTROLÜ", NULL);
     break;
   }
   case V_SETTINGS: {
     static char bright[8];
     char *p = dt_fmt_uint(bright, config._brightness); p[0] = '%'; p[1] = 0;
-    M.screen = DT_SCR_LIST; M.title = "SETTINGS";
-    M.items[S_THEME].label = "Theme";               M.items[S_THEME].value = dt_themes[M.theme].name;
-    M.items[S_BRIGHT].label = "Brightness";         M.items[S_BRIGHT].value = bright;
+    M.screen = DT_SCR_LIST; M.title = "AYARLAR";
+    M.items[S_THEME].label = "Tema";               M.items[S_THEME].value = dt_themes[M.theme].name;
+    M.items[S_BRIGHT].label = "Parlaklık";         M.items[S_BRIGHT].value = bright;
 #if defined(DT_V2) && DT_SMALL
     // The 2.8" V2_2's panel is not turned: the default rotation is upright
-    M.items[S_SCREEN].label = "Screen";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Flipped" : "Normal";
+    M.items[S_SCREEN].label = "Ekran";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Ters" : "Normal";
 #elif defined(DT_V2)
     // The SAA-2N's panel sits the other way round from the H4's: its upright
     // view is the alternative rotation, which the V2 host sets as its default
-    M.items[S_SCREEN].label = "Screen";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Normal" : "Flipped";
+    M.items[S_SCREEN].label = "Ekran";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Normal" : "Ters";
 #else
-    M.items[S_SCREEN].label = "Screen";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Flipped" : "Ports on top";
+    M.items[S_SCREEN].label = "Ekran";             M.items[S_SCREEN].value = (DT_CFG_FLAGS & DT_FLAG_ROT_ALT) ? "Ters" : "Portlar üstte";
 #endif
-    M.items[S_JOG].label = "Jog direction";         M.items[S_JOG].value = (DT_CFG_FLAGS & DT_FLAG_JOG_REV) ? "Reversed" : "Normal";
+    M.items[S_JOG].label = "Kadran yönü";         M.items[S_JOG].value = (DT_CFG_FLAGS & DT_FLAG_JOG_REV) ? "Ters" : "Normal";
 #ifdef DT_FV2
-    M.items[S_TOUCH].label = "Touch calibration";   M.items[S_TOUCH].value = "3 crosses";
+    M.items[S_TOUCH].label = "Dokunmatik ayar";   M.items[S_TOUCH].value = "3 artı";
 #else
-    M.items[S_TOUCH].label = "Touch calibration";   M.items[S_TOUCH].value = "landscape";
+    M.items[S_TOUCH].label = "Dokunmatik ayar";   M.items[S_TOUCH].value = "yatay";
 #endif
-    M.items[S_BACKUP].label = "Back up to SD";       M.items[S_BACKUP].value = U.sel == S_BACKUP && U.sd_msg ? U.sd_msg : "calibrations";
-    M.items[S_RESTORE].label = "Restore from SD";    M.items[S_RESTORE].value = U.sd_armed ? "press again" :
-                                                     U.sel == S_RESTORE && U.sd_msg ? U.sd_msg : "replaces slots";
+    M.items[S_BACKUP].label = "SD'ye yedekle";       M.items[S_BACKUP].value = U.sel == S_BACKUP && U.sd_msg ? U.sd_msg : "kalibrasyonlar";
+    M.items[S_RESTORE].label = "SD'den geri yükle";    M.items[S_RESTORE].value = U.sd_armed ? "tekrar bas" :
+                                                     U.sel == S_RESTORE && U.sd_msg ? U.sd_msg : "yuvaları değiştirir";
     M.items[S_RESTORE].value_warn = U.sd_armed;
-    M.items[S_REF].label = "Reference";             M.items[S_REF].value = (DT_CFG_FLAGS & DT_FLAG_Z75) ? "75 " OHM : "50 " OHM;
-    M.items[S_ITU].label = "ITU region";            M.items[S_ITU].value = dt_itu_name(dt_itu);
+    M.items[S_REF].label = "Referans";             M.items[S_REF].value = (DT_CFG_FLAGS & DT_FLAG_Z75) ? "75 " OHM : "50 " OHM;
+    M.items[S_ITU].label = "ITU bölgesi";            M.items[S_ITU].value = dt_itu_name(dt_itu);
     { static const char *const gen[3] = {"Si5351", "MS5351", "SWC5351"};
-      M.items[S_GEN].label = "Generator chip";      M.items[S_GEN].value = gen[config._band_mode < 3 ? config._band_mode : 0]; }
-    M.items[S_DFU].label = "Firmware update";       M.items[S_DFU].value = U.dfu_armed ? "press again" : "DFU mode";
+      M.items[S_GEN].label = "Jeneratör çipi";      M.items[S_GEN].value = gen[config._band_mode < 3 ? config._band_mode : 0]; }
+    M.items[S_DFU].label = "Yazılım güncelle";       M.items[S_DFU].value = U.dfu_armed ? "tekrar bas" : "DFU modu";
     M.items[S_DFU].value_warn = U.dfu_armed;
-    M.items[S_ABOUT].label = "About";
+    M.items[S_ABOUT].label = "Hakkında";
     M.n_items = S_COUNT;
     M.note = U.sel == S_BACKUP || U.sel == S_RESTORE
-           ? "Calibrations go to the card's DIPSTICK folder, one file per slot. Restore puts them back."
-           : U.sel == S_GEN ? "Must match the H4's oscillator chip (most new ones are MS5351). Wrong = bad readings above 300 MHz."
-           : U.sel == S_DFU ? "Press twice: the screen goes dark, ready for a new firmware over USB. Switch off and on to cancel."
-           : U.sel == S_REF ? "75 " OHM " for TV coax and 75 " OHM " antennas. Calibrate with the usual 50 " OHM " LOAD."
-           : U.sel == S_ITU ? "IARU Region 1 Europe/Africa, 2 Americas, 3 Asia-Pacific. Sets Antenna Check MODE targets and band edges."
-           : U.sel == S_TOUCH ? "Use the stylus or a fingernail, not a fingertip. A fingertip gives a rough calibration, and taps then land a little off."
+           ? "Kalibrasyonlar kartın DIPSTICK klasörüne gider, her yuva için bir dosya. Geri yükleme onları geri koyar."
+           : U.sel == S_GEN ? "H4'ün osilatör çipiyle eşleşmeli (yenilerin çoğu MS5351). Yanlışsa 300 MHz üstünde kötü okuma."
+           : U.sel == S_DFU ? "İki kez basın: ekran kararır, USB'den yeni yazılıma hazırdır. İptal için kapatıp açın."
+           : U.sel == S_REF ? "TV koaksiyeli ve 75 " OHM " antenler için 75 " OHM ". Her zamanki 50 " OHM " LOAD ile kalibre edin."
+           : U.sel == S_ITU ? "IARU Bölge 1 Avrupa/Afrika, 2 Amerika, 3 Asya-Pasifik. Anten Kontrolü MOD hedeflerini ve bant kenarlarını belirler."
+           : U.sel == S_TOUCH ? "Parmak ucu değil, kalem veya tırnak kullanın. Parmak ucu kaba kalibrasyon verir, dokunuşlar biraz kayar."
 #if defined(DT_FV2)
-           : "CHANGE steps through each setting. Jog direction swaps what the left and right keys do.";
+           : "DEĞİŞ ayarları sırayla geçer. Kadran yönü, sol ve sağ tuşların işini değiştirir.";
 #elif defined(DT_V2)
-           : "CHANGE steps through each setting. Screen: change it if the picture is upside down.";
+           : "DEĞİŞ ayarları sırayla geçer. Ekran: görüntü baş aşağıysa değiştirin.";
 #else
-           : "CHANGE steps through each setting. Screen: pick Flipped if the picture is upside down with the ports on top.";
+           : "DEĞİŞ ayarları sırayla geçer. Ekran: portlar üstteyken görüntü baş aşağıysa Ters'i seçin.";
 #endif
-    dt_set_keys("MENU", "UP", "DOWN", "CHANGE");
+    dt_set_keys("MENÜ", "YUKARI", "AŞAĞI", "DEĞİŞ");
     break;
   }
   case V_ABOUT:
-    M.screen = DT_SCR_ABOUT; M.title = "ABOUT";
+    M.screen = DT_SCR_ABOUT; M.title = "HAKKINDA";
     M.stamp = U.about_taps >= 5;                     // easter egg: tap the About screen 5 times
 #if defined(DT_FV2)
     M.version = dt_fv2_about[0] ? dt_fv2_about : DT_VERSION " \x80 " DT_FV2_NAME DT_FV2_VERSION;
@@ -1069,10 +1069,10 @@ static void dt_build_model(void) {
     M.build = DT_BUILD_DAY " " DT_BUILD_HM;            // the Makefile's build number as a time, in UTC
 #endif
 #endif
-    dt_set_keys("BACK", NULL, NULL, NULL);
+    dt_set_keys("GERİ", NULL, NULL, NULL);
     break;
   case V_TUNE:
-    M.screen = DT_SCR_TUNE; M.title = "TUNE";
+    M.screen = DT_SCR_TUNE; M.title = "AKORT";
     M.cal = dt_slot_state(U.tune_cal);             // STARTER when the slot in use is one
     M.uncal = U.tune_cal < 0;
     for (int b = 0; b < DT_BAND_COUNT; b++)
@@ -1084,13 +1084,13 @@ static void dt_build_model(void) {
       M.tune_best = U.tune_best;
       if (!(M.flags & DTM_OPEN) && !M.uncal && M.cal != 2) M.stars = dt_stars(U.tune_swr);
     }
-    dt_set_keys("MENU", "STEP", "\x81", "+");
-    M.keys[4] = "FREQ";
+    dt_set_keys("MENÜ", "ADIM", "\x81", "+");
+    M.keys[4] = "FREKANS";
     break;
   case V_CHART: {
-    static const char *const titles[DT_CHART_COUNT] = {"SWR CHART", "SMITH CHART", "R + jX CHART"};
+    static const char *const titles[DT_CHART_COUNT] = {"SWR GRAFİĞİ", "SMITH GRAFİĞİ", "R + jX GRAFİĞİ"};
 #ifdef DT_S21
-    M.screen = DT_SCR_CHART; M.title = U.chart < DT_CHART_COUNT ? titles[U.chart] : "LOSS / GAIN";
+    M.screen = DT_SCR_CHART; M.title = U.chart < DT_CHART_COUNT ? titles[U.chart] : "KAYIP / KAZANÇ";
 #else
     M.screen = DT_SCR_CHART; M.title = titles[U.chart];
 #endif
@@ -1105,7 +1105,7 @@ static void dt_build_model(void) {
       if (U.s21_need) {
         M.cal = -1;
         if (U.s21_need == 1) M.s21_cal = dt_slot_name(dt_s21_cal(0));
-        dt_set_keys("BACK", U.s21_need == 1 ? "THRU" : "CAL", NULL, NULL);
+        dt_set_keys("GERİ", U.s21_need == 1 ? "THRU" : "KAL", NULL, NULL);
         break;
       }
       if (U.have && sweep_points >= 2) {
@@ -1125,12 +1125,12 @@ static void dt_build_model(void) {
         M.loss_mk = M.ca[U.mk]; M.mk_f = getFrequency(U.mk * (sweep_points - 1) / (n - 1));
         M.loss_pk = M.ca[best]; M.loss_pk_f = getFrequency(best * (sweep_points - 1) / (n - 1));
       }
-      M.note = "Jog moves the marker. Push: the band, or wide";
-      dt_set_keys("BACK", DT_KEY_DOWN, DT_KEY_UP, "FILTER");
+      M.note = "Kadran işaretçiyi taşır. Bas: bant veya geniş";
+      dt_set_keys("GERİ", DT_KEY_DOWN, DT_KEY_UP, "FİLTRE");
 #ifdef DT_CUSTOM_RANGE
-      if (dt_band == DT_BAND_CUSTOM) { M.note = "Jog moves the marker"; break; }   // swept as typed: no wide view
+      if (dt_band == DT_BAND_CUSTOM) { M.note = "Kadran işaretçiyi taşır"; break; }   // swept as typed: no wide view
 #endif
-      M.keys[4] = U.s21_wide ? "BAND" : "WIDE";
+      M.keys[4] = U.s21_wide ? "BANT" : "GENİŞ";
       break;
     }
 #endif
@@ -1160,18 +1160,18 @@ static void dt_build_model(void) {
       if (U.chart != DT_CHART_SWR) dt_res_find(k);
 #endif
     }
-    M.note = !M.cal ? "NO CAL: readings are rough" : "Jog moves the marker. Push: next chart";
-    dt_set_keys(U.chart_adv ? "BACK" : "MENU", DT_KEY_DOWN, DT_KEY_UP, "CHART");
+    M.note = !M.cal ? "KAL YOK: okumalar kaba" : "Kadran işaretçiyi taşır. Bas: sonraki grafik";
+    dt_set_keys(U.chart_adv ? "GERİ" : "MENÜ", DT_KEY_DOWN, DT_KEY_UP, "GRAFİK");
     break;
   }
 #ifdef DT_S21
   case V_FILTER: {
-    M.screen = DT_SCR_FILTER; M.title = "FILTER CHECK";
+    M.screen = DT_SCR_FILTER; M.title = "FİLTRE KONTROLÜ";
     M.band = dt_bands[dt_band].name;
     M.s21_need = U.s21_need;
     if (U.s21_need) {
       if (U.s21_need == 1) M.s21_cal = dt_slot_name(dt_s21_cal(0));
-      dt_set_keys("BACK", U.s21_need == 1 ? "THRU" : "CAL", NULL, NULL);
+      dt_set_keys("GERİ", U.s21_need == 1 ? "THRU" : "KAL", NULL, NULL);
       break;
     }
     M.fl_busy = U.fl_busy; M.fl_state = U.fl_state;
@@ -1190,13 +1190,13 @@ static void dt_build_model(void) {
       dt_fmt_freq(t, f);
       M.fl_blk_name[k] = dt_multi_txt[k];
     }
-    if (U.fl_busy) dt_set_keys("BACK", "MEASURING", NULL, NULL);
-    else           dt_set_keys("BACK", "CHART", "MEASURE", NULL);
+    if (U.fl_busy) dt_set_keys("GERİ", "ÖLÇÜLÜYOR", NULL, NULL);
+    else           dt_set_keys("GERİ", "GRAFİK", "ÖLÇ", NULL);
     break;
   }
   case V_CHOKE: {
     static char note[64];
-    M.screen = DT_SCR_MENU; M.title = "CHOKE CHECK";
+    M.screen = DT_SCR_MENU; M.title = "ŞOK KONTROLÜ";
     M.s21_need = U.s21_need = dt_s21_need();      // for the highlighted row's group
     for (int i = 0; i < U.multi_n; i++) {
       M.items[i].label = dt_bands[DT_CHOKE_FIRST + i].name;
@@ -1215,45 +1215,45 @@ static void dt_build_model(void) {
       M.items[i].value_warn = db > -20 ? 3 : db > -30 ? 2 : 4;    // 4 good: green, 2 okay: yellow, 3 not effective: red (build_list)
 #ifdef DT_CHOKE_JIG
       // A row the leads upset is not rated, and does not show a number that could pass for a rating
-      if (U.ck_bad >> i & 1) { M.items[i].value = "leads?"; M.items[i].stars = 0; M.items[i].value_good = 0; M.items[i].value_warn = 5; }
+      if (U.ck_bad >> i & 1) { M.items[i].value = "uçlar?"; M.items[i].stars = 0; M.items[i].value_good = 0; M.items[i].value_warn = 5; }
 #endif
     }
     M.n_items = U.multi_n;
-    M.note = "Connect the choke between PORT 1 and PORT 2, then press MEASURE. Tap the title for how.";
-    if (U.multi_busy) M.note = "Measuring...";
+    M.note = "Şoku PORT 1 ile PORT 2 arasına bağlayın, sonra ÖLÇ'e basın. Nasıl yapılacağı için başlığa dokunun.";
+    if (U.multi_busy) M.note = "Ölçülüyor...";
     else if (U.s21_need == 1) {
-      dt_cat(dt_cat(dt_cat(note, "Needs the THRU step in "), dt_slot_name(dt_s21_cal(0))), ". Press THRU.");
+      dt_cat(dt_cat(dt_cat(note, "THRU adımı gerekli: "), dt_slot_name(dt_s21_cal(0))), ". THRU'ya basın.");
       M.note = note;
     } else if (U.s21_need) {
-      dt_cat(dt_cat(dt_cat(note, "Calibrate "), dt_cal_ranges[U.sel >= DT_CHOKE_HF].name), " first. Press CAL.");
+      dt_cat(dt_cat(dt_cat(note, "Önce "), dt_cal_ranges[U.sel >= DT_CHOKE_HF].name), " kalibre edin. KAL'a basın.");
       M.note = note;
     }
 #ifdef DT_CHOKE_JIG
-    else if (U.ck_step) M.note = U.ck_err == 1 ? "The leads did not read as joined. Clip them together, or shorten them, then MEASURE."
-                               : U.ck_err      ? "The leads still read as joined. Part them, then press MEASURE."
-                               : U.ck_step == 1 ? "6m and 2m, step 1 of 2: clip the two leads together, no choke, then press MEASURE."
-                                                : "Step 2 of 2: part the leads as far as the choke's ends, then press MEASURE.";
+    else if (U.ck_step) M.note = U.ck_err == 1 ? "Uçlar birleşik okunmadı. Uçları birleştirin veya kısaltın, sonra ÖLÇ."
+                               : U.ck_err      ? "Uçlar hâlâ birleşik okunuyor. Uçları ayırın, sonra ÖLÇ'e basın."
+                               : U.ck_step == 1 ? "6m ve 2m, adım 1 / 2: iki ucu birleştirin, şok yok, sonra ÖLÇ."
+                                                : "Adım 2 / 2: uçları şokun uçlarına kadar ayırın, sonra ÖLÇ.";
     else if (U.sel < U.multi_n && (U.ck_bad >> U.sel & 1)) {
-      dt_cat(dt_cat(note, dt_bands[DT_CHOKE_FIRST + U.sel].name), ": the leads upset this. Shorten them, or BACK and redo.");
+      dt_cat(dt_cat(note, dt_bands[DT_CHOKE_FIRST + U.sel].name), ": uçlar bunu bozuyor. Kısaltın ya da GERİ ile yeniden yapın.");
       M.note = note;
     }
     else if (U.sel >= DT_CHOKE_HF && U.sel < U.multi_n && !U.ck_done)
-      M.note = U.multi_state[U.sel] == 1 ? "The leads are still in this reading. Press MEASURE on this row to take them out."
-                                         : "6m and 2m: MEASURE on this row reads the leads first, in two steps.";
+      M.note = U.multi_state[U.sel] == 1 ? "Uçlar hâlâ bu okumada. Çıkarmak için bu satırda ÖLÇ'e basın."
+                                         : "6m ve 2m: bu satırda ÖLÇ önce uçları iki adımda okur.";
     else if (U.sel >= DT_CHOKE_HF && U.sel < U.multi_n && U.multi_state[U.sel] != 1)
-      M.note = "Leads read. Now put the choke between them and press MEASURE.";
+      M.note = "Uçlar okundu. Şimdi şoku aralarına koyup ÖLÇ'e basın.";
 #endif
     else if (U.sel < U.multi_n && U.multi_state[U.sel] == 1) {   // "20m: about 6.2 k ohm. 30 dB or more is a good choke."
-      char *t = dt_cat(dt_cat(note, dt_bands[DT_CHOKE_FIRST + U.sel].name), ": about ");
+      char *t = dt_cat(dt_cat(note, dt_bands[DT_CHOKE_FIRST + U.sel].name), ": yaklaşık ");
       freq_t z = U.multi_f[U.sel];
       if (z >= 1000) t = dt_cat(dt_fmt_fixed(t, (float)z / 1000.0f, z >= 10000 ? 0 : 1), " k" OHM);
       else t = dt_cat(dt_fmt_uint(t, z), " " OHM);
-      dt_cat(t, ". 30 dB or more is good.");
+      dt_cat(t, ". 30 dB veya üstü iyidir.");
       M.note = note;
     }
-    dt_set_keys("BACK", "UP", "DOWN", !U.s21_need ? "MEASURE" : U.s21_need == 1 ? "THRU" : "CAL");
+    dt_set_keys("GERİ", "YUKARI", "AŞAĞI", !U.s21_need ? "ÖLÇ" : U.s21_need == 1 ? "THRU" : "KAL");
 #ifdef DT_CHOKE_JIG
-    if (U.ck_step && !U.s21_need) dt_set_keys("BACK", "MEASURE", NULL, NULL);
+    if (U.ck_step && !U.s21_need) dt_set_keys("GERİ", "ÖLÇ", NULL, NULL);
 #endif
     break;
   }
@@ -1265,8 +1265,8 @@ static void dt_build_model(void) {
     if (ci < 0 || ci >= DT_COAX_COUNT) ci = 0;
     float vf = dt_coax[ci].vf;
     const char *cname = dt_coax[ci].name;
-    if (!U.cab_pick && !U.vf_edit && dt_vf_on()) { vf = dt_vf_hh() / 100.0f; cname = "Custom"; }
-    M.screen = DT_SCR_CABLE; M.title = U.vf_edit ? "CUSTOM VF" : "CABLE CHECK";
+    if (!U.cab_pick && !U.vf_edit && dt_vf_on()) { vf = dt_vf_hh() / 100.0f; cname = "Özel"; }
+    M.screen = DT_SCR_CABLE; M.title = U.vf_edit ? "ÖZEL VF" : "KABLO KONTROLÜ";
     { int cs = dt_cal_slot_for(3000000, 28000000);   // the HF calibration Cable Check measures with
       M.cal = dt_slot_state(cs >= 0 ? cs : dt_any_cal_slot()); }
     M.cab_busy = U.cab_busy; M.cab_nocal = U.cab_nocal;
@@ -1285,35 +1285,35 @@ static void dt_build_model(void) {
     for (int i = 0; i < M.coax_n; i++) { M.coax_name[i] = dt_coax[i].name; M.coax_vf[i] = dt_coax[i].vf; }
     M.vf_edit = U.vf_edit; M.vf_n = U.vf_n; M.vf_d0 = U.vf_d0; M.vf_d1 = U.vf_d1;
     M.vf_key = U.vf_key; M.vf_err = U.vf_err;
-    if (U.vf_edit)       dt_set_keys("CANCEL", "OK", NULL, NULL);
-    else if (U.cab_pick) dt_set_keys("CANCEL", "CUSTOM", "SELECT", NULL);
-    else                 dt_set_keys("MENU", "COAX", M.cab_feet ? "M" : "FT", "TABLE");
-    if (!U.cab_pick && !U.vf_edit) M.keys[4] = "MEASURE";
+    if (U.vf_edit)       dt_set_keys("İPTAL", "TAMAM", NULL, NULL);
+    else if (U.cab_pick) dt_set_keys("İPTAL", "ÖZEL", "SEÇ", NULL);
+    else                 dt_set_keys("MENÜ", "KOAKS", M.cab_feet ? "M" : "FT", "TABLO");
+    if (!U.cab_pick && !U.vf_edit) M.keys[4] = "ÖLÇ";
     M.key_wide_last = 1;
     break;
   }
   case V_COAXT: {
     static char len[12], stepv[12];
     bool feet = !(DT_CFG_FLAGS & DT_FLAG_METRES);
-    M.screen = DT_SCR_COAXT; M.title = "COAX TEST";
+    M.screen = DT_SCR_COAXT; M.title = "KOAKS TESTİ";
     M.cx_step = U.cx_step; M.cx_busy = U.cx_busy;
     M.cx_unit = feet ? "ft" : "m";
     if (U.cx_len10) { dt_fmt_fixed(len, U.cx_len10 / 10.0f, 1); M.cx_len = len; }
     { static const char *const st[3] = {"0.1", "1", "10"}; char *p = dt_cat(stepv, st[U.cx_lstep % 3]); p = dt_cat(p, " "); dt_cat(p, M.cx_unit); M.cx_stepv = stepv; }
     static const char *const msgs[] = {NULL,
-      "No reading: calibrate HF all bands first (and VHF/UHF for short cables).",
-      "Most of the signal is soaked up at the far end: take the antenna or load off.",
-      "Too long for this sweep to measure.",
-      "The far end doesn't read as a short. Check the short and press MEASURE again.",
-      "The far end reads as a short. Open it (if it is open, the cable has a fault) and press MEASURE again."};
+      "Okuma yok: önce HF tümünü kalibre edin (kısa kablolar için VHF/UHF de).",
+      "Sinyalin çoğu uzak uçta yutuldu: anteni veya yükü çıkarın.",
+      "Bu tarama için çok uzun.",
+      "Uzak uç kısa devre okunmuyor. Kısa devreyi kontrol edin ve tekrar ÖLÇ'ün.",
+      "Uzak uç kısa devre okunuyor. Açın (açıksa kabloda arıza var) ve tekrar ÖLÇ'e basın."};
     M.cx_msg = U.cx_err < 6 ? msgs[U.cx_err] : NULL;
     M.cx_z0 = U.cx_z0; M.cx_delay = U.cx.delay / 2;
     float lm = dt_cx_len_m();
     M.cx_vf = lm > 0 && U.cx.delay > 0 ? 2.0f * lm / (DT_C_MPS * U.cx.delay) : 0;
-    if (U.cx_step == 0)      { dt_set_keys("BACK", "STEP", "\x81", "+"); M.keys[4] = "NEXT"; }
-    else if (U.cx_step < 3)  { dt_set_keys("BACK", "MEASURE", NULL, NULL); M.key_wide_last = 1; }
-    else if (dt_cx_vf_ok())  dt_set_keys("BACK", feet ? "M" : "FT", "AGAIN", "USE VF");
-    else                     dt_set_keys("BACK", feet ? "M" : "FT", "AGAIN", NULL);
+    if (U.cx_step == 0)      { dt_set_keys("GERİ", "ADIM", "\x81", "+"); M.keys[4] = "İLERİ"; }
+    else if (U.cx_step < 3)  { dt_set_keys("GERİ", "ÖLÇ", NULL, NULL); M.key_wide_last = 1; }
+    else if (dt_cx_vf_ok())  dt_set_keys("GERİ", feet ? "M" : "FT", "TEKRAR", "VF KULLAN");
+    else                     dt_set_keys("GERİ", feet ? "M" : "FT", "TEKRAR", NULL);
     break;
   }
   case V_CABLE_TBL: {
@@ -1322,7 +1322,7 @@ static void dt_build_model(void) {
     float len = DT_C_MPS * vf_now * U.cab.delay / 2;
     bool feet = !(DT_CFG_FLAGS & DT_FLAG_METRES);
     bool ok = (U.cab.flags & DT_CABLE_VALID) && !(U.cab.flags & DT_CABLE_LOADED) && !(U.cab.flags & DT_CABLE_ALIAS) && len > 0.5f;
-    M.screen = DT_SCR_LIST; M.title = "CABLE LOSS";
+    M.screen = DT_SCR_LIST; M.title = "KABLO KAYBI";
     for (int i = 0; i < DT_LOSS_TBL; i++) {
       M.items[i].label = dt_loss_tbl[i].name;
       if (U.cab_tbl[i] < 0 || !U.cab.flags || (U.cab.flags & DT_CABLE_LOADED)) { M.items[i].value = "-"; continue; }
@@ -1336,19 +1336,19 @@ static void dt_build_model(void) {
     }
     M.n_items = DT_LOSS_TBL;
     M.sel = 0xFF;                                  // nothing to select
-    dt_set_keys("BACK", NULL, NULL, NULL);
+    dt_set_keys("GERİ", NULL, NULL, NULL);
     break;
   }
   case V_KEYPAD:
-    M.screen = DT_SCR_KEYPAD; M.title = U.kp_target ? "ENTER TARGET" : "ENTER FREQUENCY";
+    M.screen = DT_SCR_KEYPAD; M.title = U.kp_target ? "HEDEF GİR" : "FREKANS GİR";
     M.kp_text = U.kp;
     M.kp_err = U.kp_err;
-    if (U.kp_target) dt_set_keys("BACK", "RESET", "kHz", "MHz");      // RESET: the target back to the MODE's frequency
-    else             dt_set_keys("BACK", "kHz", "MHz", NULL);
+    if (U.kp_target) dt_set_keys("GERİ", "SIFIRLA", "kHz", "MHz");      // RESET: the target back to the MODE's frequency
+    else             dt_set_keys("GERİ", "kHz", "MHz", NULL);
 #ifdef DT_CUSTOM_RANGE
     if (U.kp_target >= 2) {                        // Custom range: its start or its end
-      M.title = U.kp_target == 2 ? "ENTER START" : "ENTER END";
-      dt_set_keys("BACK", "kHz", "MHz", NULL);
+      M.title = U.kp_target == 2 ? "BAŞLANGIÇ GİR" : "BİTİŞ GİR";
+      dt_set_keys("GERİ", "kHz", "MHz", NULL);
     }
 #endif
     break;
@@ -1356,36 +1356,36 @@ static void dt_build_model(void) {
   case V_CUSTOM: {
     char *lo = dt_multi_txt[0], *hi = dt_multi_txt[1];   // "1234.567 MHz" each (the list screens' text rows, free here)
     static const char *const notes[] = {
-      "Type where the sweep starts and where it ends. The range then works like a band: Antenna Check, the charts and This band only.",
-      "Type a start and an end first.",
-      "The end has to be above the start.",
-      "Too narrow: a range has to be 10 kHz or more.",
+      "Taramanın başlayıp bittiği yeri yazın. Aralık sonra bir bant gibi çalışır: Anten Kontrolü, grafikler ve Sadece bu bant.",
+      "Önce başlangıç ve bitiş yazın.",
+      "Bitiş, başlangıcın üstünde olmalı.",
+      "Çok dar: aralık en az 10 kHz olmalı.",
     };
-    M.screen = DT_SCR_LIST; M.title = "CUSTOM RANGE";
-    M.items[0].label = "Start"; M.items[1].label = "End"; M.items[2].label = "Use this range";
-    if (U.cu_lo) { strcpy(dt_fmt_mhz3(lo, U.cu_lo), " MHz"); M.items[0].value = lo; } else M.items[0].value = "not set";
-    if (U.cu_hi) { strcpy(dt_fmt_mhz3(hi, U.cu_hi), " MHz"); M.items[1].value = hi; } else M.items[1].value = "not set";
+    M.screen = DT_SCR_LIST; M.title = "ÖZEL ARALIK";
+    M.items[0].label = "Başlangıç"; M.items[1].label = "Bitiş"; M.items[2].label = "Bu aralığı kullan";
+    if (U.cu_lo) { strcpy(dt_fmt_mhz3(lo, U.cu_lo), " MHz"); M.items[0].value = lo; } else M.items[0].value = "girilmedi";
+    if (U.cu_hi) { strcpy(dt_fmt_mhz3(hi, U.cu_hi), " MHz"); M.items[1].value = hi; } else M.items[1].value = "girilmedi";
     // What the range will be measured with, as the band lists say it: a calibration's name, or NO CAL
     // (Use this range then opens Calibrate). Nothing while the range is not a range yet.
-    if (U.cu_err) { M.items[2].value = "check the range"; M.items[2].value_warn = 1; }
+    if (U.cu_err) { M.items[2].value = "aralığı kontrol et"; M.items[2].value_warn = 1; }
     else if (U.cu_lo && U.cu_hi > U.cu_lo) {
       int sl = dt_cal_slot_for(U.cu_lo, U.cu_hi);
       const properties_t *p = sl >= 0 ? get_properties(sl) : NULL;
-      M.items[2].value = !p ? "NO CAL" : dt_slot_name(sl);
-      if (p && !p->_reserved && p->_cal_frequency0 == U.cu_lo && p->_cal_frequency1 == U.cu_hi && M.items[2].value[0] == 'S' && M.items[2].value[1] == 'L')
-        M.items[2].value = "BAND ONLY";            // its own calibration, made with This band only
+      M.items[2].value = !p ? "KAL YOK" : dt_slot_name(sl);
+      if (p && !p->_reserved && p->_cal_frequency0 == U.cu_lo && p->_cal_frequency1 == U.cu_hi && M.items[2].value[0] == 'Y' && M.items[2].value[1] == 'U')
+        M.items[2].value = "BU BANT";            // its own calibration, made with This band only
       M.items[2].value_warn = sl < 0;
     }
     M.n_items = 3;
     M.note = notes[U.cu_err < 4 ? U.cu_err : 0];
-    dt_set_keys("BACK", "UP", "DOWN", "SELECT");
+    dt_set_keys("GERİ", "YUKARI", "AŞAĞI", "SEÇ");
     break;
   }
 #endif
   case V_SAVED: {
     static char lbl[DT_SAVED_MAX][20];      // "#65535  GMRS/FRS": 16 and the end
     int n = dt_saved_count();
-    M.screen = DT_SCR_LIST; M.title = "SAVED RESULTS";
+    M.screen = DT_SCR_LIST; M.title = "KAYITLI SONUÇLAR";
     for (int i = 0; i < n; i++) {
       const dt_saved_t *r = &DT_SAVED_AREA[i];
       char *p = lbl[i]; *p++ = '#'; p = dt_fmt_uint(p, r->seq); *p++ = ' '; *p++ = ' ';
@@ -1398,12 +1398,12 @@ static void dt_build_model(void) {
       M.items[i].value_warn = r->swr100 > 200;
     }
     M.n_items = n;
-    M.note = n ? "COMPARE lays the saved curve under a live sweep of the same band. The newest 10 are kept."
-               : "Nothing saved yet. In Antenna Check, press SAVE to keep a result to compare against later.";
+    M.note = n ? "KIYASLA, kayıtlı eğriyi aynı bandın canlı taramasının altına koyar. En yeni 10 kayıt tutulur."
+               : "Henüz kayıt yok. Anten Kontrolü'nde KAYDET'e basarak sonucu sonra kıyaslamak için saklayın.";
     M.key_wide_last = 1;
-    // Armed: "CONFIRM", not "DELETE?": the key font (dt_font_bodyb) has no '?', which vanished
-    if (n) dt_set_keys("MENU", U.del_armed ? "CONFIRM" : "DELETE", "COMPARE", NULL);
-    else   dt_set_keys("MENU", NULL, NULL, NULL);
+    // Armed: "ONAYLA", not "DELETE?": the key font (dt_font_bodyb) has no '?', which vanished
+    if (n) dt_set_keys("MENÜ", U.del_armed ? "ONAYLA" : "SİL", "KIYASLA", NULL);
+    else   dt_set_keys("MENÜ", NULL, NULL, NULL);
     break;
   }
   }
@@ -1670,7 +1670,7 @@ static uint8_t dt_cal_check(uint8_t step) {
 }
 
 #ifndef DT_V2
-// Where "This band only" saves; the preset ranges keep slots 0 to DT_CAL_PRESETS - 1. It used to
+// Where "Sadece bu bant" saves; the preset ranges keep slots 0 to DT_CAL_PRESETS - 1. It used to
 // be DT_CAL_PRESETS + (band & 3), so 40m, 2m, 23cm and Airband shared one slot, and the first
 // band calibration usually replaced the stock calibration the import had just put there.
 // Then one brought in was replaced only as a last resort, but a stock unit with four or more
@@ -1742,7 +1742,7 @@ static void dt_cal_advance(void) {
   dt_go(V_CAL_DONE, 0);
 }
 
-// START on "This band only": if the slot it will save to holds a calibration another band is
+// START on "Sadece bu bant": if the slot it will save to holds a calibration another band is
 // using, name that band and wait for START again (a tap on the row counts as START). Recalibrating
 // the same band, a free slot, or a calibration no other band uses start at once. A preset asks the
 // same only for a calibration made here outside its range: one This band only put in its slot.
@@ -1795,9 +1795,8 @@ static void dt_cal_start(uint8_t range) {
       for (int b = 0; b < DT_BANDS_ALL; b++)       // (the custom range counts as a band here)
         if (b != skip && dt_band_cal_slot(b) == s && !n++) first = b;
       if (n) {
-        strcpy(dt_cal_warn, "Replaces what "); strcat(dt_cal_warn, dt_bands[first].name);
-        strcat(dt_cal_warn, n > 1 ? " and others use" : " uses");
-        strcat(dt_cal_warn, ". START again.");
+        strcpy(dt_cal_warn, dt_bands[first].name);
+        strcat(dt_cal_warn, n > 1 ? " ve diğerlerinin yerine geçer. YENİDEN BAŞLA." : " kalibrasyonunun yerine geçer. YENİDEN BAŞLA.");
         U.cal_armed = 1; U.dirty = true; return;
       }
     }
@@ -1805,7 +1804,7 @@ static void dt_cal_start(uint8_t range) {
 #ifdef DT_CAL_EVERYTHING
   if (inside && U.cal_armed < 2) {                 // name one, count the rest, and wait for START again
     int n = 0;
-    const char *name = "older";                    // one no band has as its own: made for a custom range since changed
+    const char *name = "eski";                    // one no band has as its own: made for a custom range since changed
     for (int id = 0; id < SAVEAREA_MAX; id++) n += inside >> id & 1;
     for (int b = DT_BANDS_ALL - 1; b >= 0; b--) {
       freq_t lo, hi;
@@ -1815,10 +1814,9 @@ static void dt_cal_start(uint8_t range) {
       if (q && (inside >> sl & 1) && q->_cal_frequency0 == lo && q->_cal_frequency1 == hi) name = dt_bands[b].name;
     }
     char *w = dt_cal_warn;                         // "Replaces your 20m calibration and 2 more. START again."
-    strcpy(w, "Replaces your "); strcat(w, name); strcat(w, " calibration");
-    if (n > 1) { strcat(w, " and "); dt_fmt_uint(w + strlen(w), (uint32_t)(n - 1)); strcat(w, " more"); }
-    else strcat(w, " too");
-    strcat(w, ". START again.");
+    strcpy(w, name);
+    if (n > 1) { strcat(w, " kal. ve "); dt_fmt_uint(w + strlen(w), (uint32_t)(n - 1)); strcat(w, " dahası yerine geçer. YENİDEN BAŞLA."); }
+    else strcat(w, " kalibrasyonun da yerine geçer. YENİDEN BAŞLA.");
     U.cal_armed = 2; U.dirty = true; return;
   }
 #endif
@@ -2680,7 +2678,7 @@ static int dt_sd_restore(uint8_t mark) { (void)mark; return -1; }
 
 static void dt_sd_result(int n, const char *what) {
   static char msg[16];
-  if (n < 0) { U.sd_msg = "no card"; return; }
+  if (n < 0) { U.sd_msg = "kart yok"; return; }
   char *p = dt_fmt_uint(msg, n); strcpy(p, what);
   U.sd_msg = msg;
 }
@@ -2804,9 +2802,9 @@ static void dt_kp_enter(uint32_t unit) {
     if (!U.kp[0]) { dt_go(V_CUSTOM, row); return; }   // nothing typed: back unchanged
     if (f < DT_KP_MIN || f > FREQUENCY_MAX) {
 #ifdef DT_V2
-      U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for this unit";
+      U.kp_err = f && f < DT_KP_MIN ? "Çok düşük: en az 10 kHz" : "Bu cihaz için çok yüksek";
 #else
-      U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : "Too high for the H4";
+      U.kp_err = dt_kp_low(f) ? "Çok düşük: en az 10 kHz" : "H4 için çok yüksek";
 #endif
       U.dirty = true;
       return;
@@ -2820,10 +2818,10 @@ static void dt_kp_enter(uint32_t unit) {
   if (U.kp_target) {                               // Antenna Check's TARGET: anywhere in the sweep on screen
     if (!U.kp[0]) { dt_go(V_CHECK, 0); return; }   // nothing typed: back unchanged
 #ifdef DT_CUSTOM_RANGE
-    if (f < DT_KP_MIN || f > FREQUENCY_MAX) { U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : "Too high for the H4"; U.dirty = true; return; }
+    if (f < DT_KP_MIN || f > FREQUENCY_MAX) { U.kp_err = dt_kp_low(f) ? "Çok düşük: en az 10 kHz" : "H4 için çok yüksek"; U.dirty = true; return; }
     if (f < frequency0 || f > frequency1) { dt_goto_freq(f); return; }
 #else
-    if (f < frequency0 || f > frequency1) { U.kp_err = "Outside this band's sweep"; U.dirty = true; return; }
+    if (f < frequency0 || f > frequency1) { U.kp_err = "Bu bandın taraması dışında"; U.dirty = true; return; }
 #endif
     dt_target_freq = f;
     dt_go(V_CHECK, 0);
@@ -2832,9 +2830,9 @@ static void dt_kp_enter(uint32_t unit) {
   if (!U.kp[0]) { dt_go(V_TUNE, 0); return; }      // nothing typed: back unchanged
   if (f < DT_KP_MIN || f > FREQUENCY_MAX) {
 #ifdef DT_V2
-    U.kp_err = f && f < DT_KP_MIN ? "Too low: 10 kHz or more" : "Too high for this unit";
+    U.kp_err = f && f < DT_KP_MIN ? "Çok düşük: en az 10 kHz" : "Bu cihaz için çok yüksek";
 #else
-    U.kp_err = dt_kp_low(f) ? "Too low: 10 kHz or more" : "Too high for the H4";
+    U.kp_err = dt_kp_low(f) ? "Çok düşük: en az 10 kHz" : "H4 için çok yüksek";
 #endif
     U.dirty = true;
     return;
@@ -2984,10 +2982,10 @@ static void dt_select(void) {
         ui_enter_dfu();
 #endif
         return;
-      case S_BACKUP:  U.sd_armed = 0; dt_sd_result(dt_sd_backup(), " saved"); U.dirty = true; return;
+      case S_BACKUP:  U.sd_armed = 0; dt_sd_result(dt_sd_backup(), " kaydedildi"); U.dirty = true; return;
       case S_RESTORE:
         if (!U.sd_armed) { U.sd_armed = 1; U.sd_msg = NULL; U.dirty = true; return; }   // first press asks
-        U.sd_armed = 0; dt_sd_result(dt_sd_restore(0), " restored"); U.dirty = true; return;
+        U.sd_armed = 0; dt_sd_result(dt_sd_restore(0), " yüklendi"); U.dirty = true; return;
       case S_ABOUT:  dt_go(V_ABOUT, 0); return;
     }
     dt_save_config();
@@ -3342,7 +3340,7 @@ static void dt_touch(int lx, int ly) {
     int i = (y - DT_STATUS_H) / row_h;
     if (i < dt_list_len()) {
 #ifndef DT_V2                                        // the H4 first; the ports get it with their next builds
-      if (i != U.sel) {                              // a tap on another row: "press again" does not follow it (#228)
+      if (i != U.sel) {                              // a tap on another row: "tekrar bas" does not follow it (#228)
         U.del_armed = 0; U.sd_armed = 0; U.sd_msg = NULL; U.dfu_armed = 0; U.cal_armed = 0;
 #ifdef DT_CAL_EVERYTHING
         U.clr_armed = 0;
