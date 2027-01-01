@@ -9,4 +9,5 @@ python
 TAGS
 .emacs-dirvars
 *png
+!doc/tr/*.png
 NANOVNA_V2/mculib/

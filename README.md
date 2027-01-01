@@ -1,5 +1,18 @@
 # DipStick: Dude Tested and Friends firmware for the NanoVNA
 
+![C 11](https://img.shields.io/badge/C-C11-00599C?style=flat-square)
+![C++ 17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square)
+![Python 3](https://img.shields.io/badge/Python-3-3776AB?style=flat-square)
+![GNU Make](https://img.shields.io/badge/GNU_Make-6D00CC?style=flat-square)
+![ARM GCC](https://img.shields.io/badge/ARM_GCC-arm--none--eabi-FF6C00?style=flat-square)
+![ChibiOS](https://img.shields.io/badge/ChibiOS-RTOS-4B8BBE?style=flat-square)
+![libopencm3](https://img.shields.io/badge/libopencm3-V2__2-2C3E50?style=flat-square)
+![MCU families](https://img.shields.io/badge/MCU-STM32_%7C_AT32_%7C_GD32-03234B?style=flat-square)
+![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?style=flat-square)
+
+**Stack:** C11 and C++17 firmware, Python 3 tools, GNU Make and ARM GCC;
+ChibiOS on H4/Lite, libopencm3 on V2_2; STM32, AT32 and GD32 MCUs.
+
 DipStick makes a NanoVNA easy to use: hold it with the connectors on top, pick
 a band, and read one big number. It is free.
 
@@ -21,6 +34,19 @@ This fork started from DipStick `DT-2.01` and is now merged with upstream
 for every DipStick target present in this tree. The goal is a complete
 Turkish user interface without changing how the instrument measures or
 behaves. The original upstream README follows unchanged below.
+
+### Screenshots
+
+These screens are rendered by the PC simulators from the current Turkish
+source at commit `c5652fc`. They are not photos of a physical unit.
+
+| NanoVNA-H4 menu | DipStick Lite menu | NanoVNA-F V2 menu | SAA-2N (V2_2) services |
+|---|---|---|---|
+| ![Turkish main menu on NanoVNA-H4](doc/tr/h4-menu.png) | ![Turkish main menu on DipStick Lite](doc/tr/lite-menu.png) | ![Turkish main menu on NanoVNA-F V2](doc/tr/fv2-menu.png) | ![Turkish services menu on SAA-2N](doc/tr/v22-services.png) |
+
+| NanoVNA-H4 Antenna Check | DipStick Lite Antenna Check | NanoVNA-F V2 Antenna Check | NanoVNA-H4 SWR chart |
+|---|---|---|---|
+| ![Turkish Antenna Check on NanoVNA-H4](doc/tr/h4-antenna-check.png) | ![Turkish Antenna Check on DipStick Lite](doc/tr/lite-antenna-check.png) | ![Turkish Antenna Check on NanoVNA-F V2](doc/tr/fv2-antenna-check.png) | ![Turkish SWR chart on NanoVNA-H4](doc/tr/h4-swr-chart.png) |
 
 ### Scope
 
